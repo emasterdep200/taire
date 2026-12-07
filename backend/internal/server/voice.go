@@ -99,6 +99,7 @@ func (s *Server) sttStart() error {
 		return err
 	}
 	s.setSTTState(sttRecording)
+	s.holdTTS(true) // don't let the speakers talk into the mic
 	// Load the model while the user is still talking.
 	go v.eng.Warmup()
 	v.limit = time.AfterFunc(v.max, func() {
@@ -122,6 +123,7 @@ func (s *Server) sttStop(lang string) (map[string]any, error) {
 		v.limit.Stop()
 	}
 	samples, err := v.cap.Stop()
+	s.holdTTS(false)
 	if err != nil {
 		s.setSTTState(sttIdle)
 		v.mu.Unlock()
@@ -178,6 +180,7 @@ func (s *Server) sttCancel() {
 			v.limit.Stop()
 		}
 		v.cap.Stop()
+		s.holdTTS(false)
 		s.setSTTState(sttIdle)
 	case sttTranscribing:
 		if v.cancel != nil {

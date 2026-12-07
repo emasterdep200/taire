@@ -29,6 +29,9 @@ type request struct {
 	Language    string                    `json:"language"`
 	Key         string                    `json:"key"`
 	Value       string                    `json:"value"`
+	Voice       string                    `json:"voice"`
+	Rate        float64                   `json:"rate"`
+	Volume      *float64                  `json:"volume"`
 }
 
 func (s *Server) handle(req request) map[string]any {
@@ -106,6 +109,10 @@ func (s *Server) handle(req request) map[string]any {
 			break
 		}
 		err = s.store.SetPref(req.Key, req.Value)
+	case "tts.status":
+		resp["tts"] = s.ttsStatus()
+	case "tts.config", "tts.enqueue", "tts.speak", "tts.stop", "tts.skip", "tts.pause", "tts.resume":
+		err = s.handleTTS(req, resp)
 	case "stt.status":
 		resp["stt"] = s.sttStatus()
 	case "stt.start":

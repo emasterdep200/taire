@@ -26,6 +26,9 @@ final terminalShortcuts = <ShortcutActivator, Intent>{
 ///   Ctrl+Shift+F       history search panel
 ///   Ctrl+Space         dictate: hold to talk, tap to start/stop
 ///   Esc                cancel dictation (while recording/transcribing)
+///   Ctrl+Shift+S       read aloud on/off
+///   Ctrl+Shift+P       pause/resume reading · Ctrl+Shift+N next sentence
+///   Ctrl+Shift+X or Esc Esc   stop reading
 KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
   final key = event.logicalKey;
   if (event is KeyUpEvent) {
@@ -47,6 +50,17 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
     state.cancelDictation();
     return KeyEventResult.handled;
   }
+  if (key == LogicalKeyboardKey.escape && !repeat && state.ttsStatus.state != TtsPlayback.idle) {
+    // Double Esc stops reading; a single Esc still reaches the app (vim, etc.).
+    final now = DateTime.now();
+    final prev = _lastEsc;
+    _lastEsc = now;
+    if (prev != null && now.difference(prev) < const Duration(milliseconds: 400)) {
+      _lastEsc = null;
+      state.ttsStopAll();
+      return KeyEventResult.handled;
+    }
+  }
 
   if (ctrl && shift && !alt) {
     if (repeat) return KeyEventResult.handled;
@@ -64,6 +78,10 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
         },
       LogicalKeyboardKey.keyJ => state.toggleComposer,
       LogicalKeyboardKey.keyF => state.toggleHistory,
+      LogicalKeyboardKey.keyS => state.toggleTts,
+      LogicalKeyboardKey.keyX => state.ttsStopAll,
+      LogicalKeyboardKey.keyN => state.ttsSkip,
+      LogicalKeyboardKey.keyP => state.ttsTogglePause,
       _ => null,
     };
     if (action != null) {
@@ -95,6 +113,8 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
   }
   return KeyEventResult.ignored;
 }
+
+DateTime? _lastEsc;
 
 int? _digit(LogicalKeyboardKey key) {
   const keys = [

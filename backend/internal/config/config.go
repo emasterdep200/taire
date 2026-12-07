@@ -26,9 +26,20 @@ type STT struct {
 	MaxSeconds  int    `json:"maxSeconds"`  // max recording length
 }
 
+// TTS configures offline text-to-speech (Piper).
+type TTS struct {
+	PiperPath string  `json:"piperPath"` // piper binary; auto-detected if empty
+	VoicesDir string  `json:"voicesDir"` // folder with *.onnx + *.onnx.json voices
+	Voice     string  `json:"voice"`     // default voice id (file name without .onnx)
+	Rate      float64 `json:"rate"`      // speed multiplier, 0.5..2.5
+	Volume    float64 `json:"volume"`    // 0..1.5
+	MaxQueue  int     `json:"maxQueue"`  // sentences queued before new ones are dropped
+}
+
 // Config is the whole settings file.
 type Config struct {
 	STT STT `json:"stt"`
+	TTS TTS `json:"tts"`
 }
 
 // DataDir is the per-user data directory (history, models, binaries).
@@ -65,6 +76,10 @@ func Defaults() Config {
 		Threads:     threads,
 		IdleMinutes: 10,
 		MaxSeconds:  120,
+	}, TTS: TTS{
+		Rate:     1.0,
+		Volume:   1.0,
+		MaxQueue: 200,
 	}}
 }
 
@@ -114,6 +129,25 @@ func (c *Config) merge(f Config) {
 	if o.MaxSeconds > 0 {
 		s.MaxSeconds = o.MaxSeconds
 	}
+	t, ot := &c.TTS, f.TTS
+	if ot.PiperPath != "" {
+		t.PiperPath = ot.PiperPath
+	}
+	if ot.VoicesDir != "" {
+		t.VoicesDir = ot.VoicesDir
+	}
+	if ot.Voice != "" {
+		t.Voice = ot.Voice
+	}
+	if ot.Rate > 0 {
+		t.Rate = ot.Rate
+	}
+	if ot.Volume > 0 {
+		t.Volume = ot.Volume
+	}
+	if ot.MaxQueue > 0 {
+		t.MaxQueue = ot.MaxQueue
+	}
 }
 
 // resolve fills auto-detected paths.
@@ -133,6 +167,23 @@ func (c *Config) resolve() {
 	}
 	if s.ModelPath == "" {
 		s.ModelPath = findModel(filepath.Join(whisperDir, "models"))
+	}
+
+	t := &c.TTS
+	piperDir := filepath.Join(DataDir(), "piper")
+	if t.PiperPath == "" {
+		exe := "piper"
+		if runtime.GOOS == "windows" {
+			exe += ".exe"
+		}
+		if p := filepath.Join(piperDir, "bin", exe); fileExists(p) {
+			t.PiperPath = p
+		} else if p, err := exec.LookPath(exe); err == nil {
+			t.PiperPath = p
+		}
+	}
+	if t.VoicesDir == "" {
+		t.VoicesDir = filepath.Join(piperDir, "voices")
 	}
 }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
+import '../models/voice.dart';
 import '../shortcuts.dart';
 import '../state/app_state.dart';
 
@@ -83,6 +84,30 @@ class _Header extends StatelessWidget {
                   style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
             ),
           ),
+          if (state.ttsOn) ...[
+            Tooltip(
+              message: session.ttsEnabled
+                  ? 'Leer este panel en voz alta (clic para silenciarlo)'
+                  : 'Panel silenciado (clic para leerlo)',
+              child: InkWell(
+                onTap: () => state.togglePaneTts(session.id),
+                child: Icon(
+                  !session.ttsEnabled
+                      ? Icons.volume_off
+                      : state.ttsStatus.paneId == session.id && state.ttsStatus.state != TtsPlayback.idle
+                          ? Icons.record_voice_over
+                          : session.reader.active
+                              ? Icons.volume_up
+                              : Icons.volume_mute,
+                  size: 14,
+                  color: state.ttsStatus.paneId == session.id && state.ttsStatus.state != TtsPlayback.idle
+                      ? scheme.tertiary
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
           InkWell(
             onTap: () => state.daemon.close(session.id).catchError((_) {}),
             child: Icon(Icons.close, size: 14, color: scheme.onSurfaceVariant),

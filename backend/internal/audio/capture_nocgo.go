@@ -18,3 +18,13 @@ func (c *Capture) Recording() bool                              { return false }
 func (c *Capture) Full() bool                                   { return false }
 func (c *Capture) Stop() ([]int16, error)                       { return nil, errNoCgo }
 func (c *Capture) Close()                                       {}
+
+// Player is a stub for builds without cgo.
+type Player struct{}
+
+func NewPlayer() *Player                                     { return &Player{} }
+func (p *Player) Play([]int16, int) (<-chan struct{}, error) { return nil, errNoCgo }
+func (p *Player) Clear()                                     {}
+func (p *Player) SetPaused(bool)                             {}
+func (p *Player) SetVolume(float32)                          {}
+func (p *Player) Close()                                     {}

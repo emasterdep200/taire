@@ -7,13 +7,16 @@ BUNDLE := app/build/linux/x64/release/bundle
 CCSHIM := $(CURDIR)/app/build/.ccshim
 FLUTTER_ENV := $(if $(shell command -v clang++ 2>/dev/null),,PATH=$(CCSHIM):$$PATH)
 
-.PHONY: backend test run release clean ccshim stt
+.PHONY: backend test run release clean ccshim stt tts
 
 backend:            ## build the daemon into backend/bin (found automatically by the app in dev)
 	cd backend && go build -o bin/termexd$(EXE) ./cmd/termexd
 
 stt:                ## build whisper-server + download the model (MODEL=base-q5_1 for slower PCs)
 	./scripts/setup-stt.sh
+
+tts:                ## download Piper + voices (VOICES="es_MX-ald-medium ..." to choose)
+	./scripts/setup-tts.sh
 
 test:               ## run Go and Flutter tests
 	cd backend && go test ./...

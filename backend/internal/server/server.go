@@ -19,8 +19,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/emasterdep200/taire/backend/internal/config"
 	"github.com/emasterdep200/taire/backend/internal/history"
 	"github.com/emasterdep200/taire/backend/internal/pty"
+	"github.com/emasterdep200/taire/backend/internal/tts"
 )
 
 // Version is reported in the hello event.
@@ -30,11 +32,12 @@ const headerLen = 4
 
 // Server bridges one active WebSocket client to the PTY manager.
 type Server struct {
-	token string
-	ptys  *pty.Manager
-	store *history.Store    // nil when history is disabled
-	rec   *history.Recorder // nil when history is disabled
-	voice *voice            // nil when STT is disabled
+	token  string
+	ptys   *pty.Manager
+	store  *history.Store    // nil when history is disabled
+	rec    *history.Recorder // nil when history is disabled
+	voice  *voice            // nil when STT is disabled
+	speech *speech           // nil when TTS is disabled
 
 	mu   sync.Mutex
 	conn *client
@@ -46,6 +49,10 @@ type Options struct {
 	Capture   AudioCapture
 	STT       Transcriber
 	MaxRecord time.Duration // default 2 minutes
+
+	TTS       VoiceEngine
+	Output    tts.Output
+	TTSConfig config.TTS
 }
 
 // New creates a server; it wires itself as the manager's output/exit sink.
@@ -59,6 +66,16 @@ func New(token string, newManager func(pty.OutputFunc, pty.ExitFunc) *pty.Manage
 		}
 		s.voice = &voice{cap: opts.Capture, eng: opts.STT, max: maxRec, state: sttIdle}
 	}
+	if opts.TTS != nil && opts.Output != nil {
+		c := opts.TTSConfig
+		if c.Rate <= 0 {
+			c.Rate = 1
+		}
+		if c.Volume <= 0 {
+			c.Volume = 1
+		}
+		s.initTTS(opts.TTS, opts.Output, c.Voice, c.Rate, c.Volume, c.MaxQueue)
+	}
 	if store != nil {
 		s.rec = history.NewRecorder(store)
 		s.rec.OnMeta = s.onMeta
@@ -69,6 +86,7 @@ func New(token string, newManager func(pty.OutputFunc, pty.ExitFunc) *pty.Manage
 
 // Shutdown kills every pane and flushes history (the store is closed by the caller).
 func (s *Server) Shutdown() {
+	s.closeTTS()
 	s.closeVoice()
 	s.ptys.CloseAll()
 	if s.rec != nil {

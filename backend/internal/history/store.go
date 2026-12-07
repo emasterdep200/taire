@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -104,8 +105,12 @@ type Store struct {
 	db      *sql.DB
 	jobs    chan job
 	done    chan struct{}
-	closed  atomic.Bool
 	dropped atomic.Int64
+
+	// sendMu makes "check closed + send on jobs" atomic with respect to Close,
+	// which closes the channel. Senders take it shared.
+	sendMu sync.RWMutex
+	closed bool
 }
 
 // DefaultPath returns the per-user database location.
@@ -140,10 +145,14 @@ func Open(path string) (*Store, error) {
 
 // Close drains pending writes and closes the database.
 func (s *Store) Close() error {
-	if s.closed.Swap(true) {
+	s.sendMu.Lock()
+	if s.closed {
+		s.sendMu.Unlock()
 		return nil
 	}
+	s.closed = true
 	close(s.jobs)
+	s.sendMu.Unlock()
 	<-s.done
 	return s.db.Close()
 }
@@ -153,7 +162,12 @@ func (s *Store) Dropped() int64 { return s.dropped.Load() }
 
 // Enqueue queues an event without blocking. It returns false if the queue is full.
 func (s *Store) Enqueue(e Event) bool {
-	if s.closed.Load() || !validKinds[e.Kind] || e.Content == "" {
+	if !validKinds[e.Kind] || e.Content == "" {
+		return false
+	}
+	s.sendMu.RLock()
+	defer s.sendMu.RUnlock()
+	if s.closed {
 		return false
 	}
 	if e.At.IsZero() {
@@ -171,7 +185,9 @@ func (s *Store) Enqueue(e Event) bool {
 // enqueueExec queues an arbitrary write; it blocks briefly if the queue is full
 // (these are rare metadata updates, not output).
 func (s *Store) enqueueExec(f func(tx *sql.Tx) error) {
-	if s.closed.Load() {
+	s.sendMu.RLock()
+	defer s.sendMu.RUnlock()
+	if s.closed {
 		return
 	}
 	select {
@@ -183,11 +199,14 @@ func (s *Store) enqueueExec(f func(tx *sql.Tx) error) {
 
 // Flush blocks until every write queued before the call is committed.
 func (s *Store) Flush() {
-	if s.closed.Load() {
+	ch := make(chan struct{})
+	s.sendMu.RLock()
+	if s.closed {
+		s.sendMu.RUnlock()
 		return
 	}
-	ch := make(chan struct{})
 	s.jobs <- job{flush: ch}
+	s.sendMu.RUnlock()
 	<-ch
 }
 

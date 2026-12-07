@@ -15,15 +15,18 @@ import (
 // Capture records mono 16-bit PCM from the default input device. The device is
 // opened only while recording, so the system mic indicator reflects reality.
 type Capture struct {
-	mu      sync.Mutex
-	ctx     *malgo.AllocatedContext
-	dev     *malgo.Device
-	samples []int16
-	max     int
-	onLevel func(rms float32)
-	started time.Time
-	lastLvl time.Time
-	full    bool
+	ctxMu sync.Mutex // guards ctx; never held by the audio callback
+	ctx   *malgo.AllocatedContext
+
+	mu       sync.Mutex
+	starting bool
+	dev      *malgo.Device
+	samples  []int16
+	max      int
+	onLevel  func(rms float32)
+	started  time.Time
+	lastLvl  time.Time
+	full     bool
 }
 
 // NewCapture prepares (but does not open) the audio backend.
@@ -33,39 +36,54 @@ func NewCapture() *Capture { return &Capture{} }
 // receives the RMS level (0..1) roughly every 50 ms from the audio thread.
 func (c *Capture) Start(maxDur time.Duration, onLevel func(rms float32)) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.dev != nil {
+	if c.dev != nil || c.starting {
+		c.mu.Unlock()
 		return ErrBusy
 	}
-	if c.ctx == nil {
-		ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
-		if err != nil {
-			return fmt.Errorf("audio: init: %w", err)
-		}
-		c.ctx = ctx
-	}
-
-	cfg := malgo.DefaultDeviceConfig(malgo.Capture)
-	cfg.Capture.Format = malgo.FormatS16
-	cfg.Capture.Channels = 1
-	cfg.SampleRate = SampleRate // miniaudio resamples from the device rate
-
+	c.starting = true
 	c.max = int(maxDur.Seconds() * SampleRate)
 	c.samples = make([]int16, 0, min(c.max, SampleRate*30))
 	c.onLevel = onLevel
 	c.full = false
+	c.mu.Unlock()
 
-	dev, err := malgo.InitDevice(c.ctx.Context, cfg, malgo.DeviceCallbacks{Data: c.onData})
+	// miniaudio may run the data callback (which takes c.mu) during Start,
+	// so the device is opened without holding the lock.
+	dev, err := c.open()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.starting = false
 	if err != nil {
-		return fmt.Errorf("audio: open mic: %w", err)
-	}
-	if err := dev.Start(); err != nil {
-		dev.Uninit()
-		return fmt.Errorf("audio: start mic: %w", err)
+		return err
 	}
 	c.dev = dev
 	c.started = time.Now()
 	return nil
+}
+
+func (c *Capture) open() (*malgo.Device, error) {
+	c.ctxMu.Lock()
+	defer c.ctxMu.Unlock()
+	if c.ctx == nil {
+		ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
+		if err != nil {
+			return nil, fmt.Errorf("audio: init: %w", err)
+		}
+		c.ctx = ctx
+	}
+	cfg := malgo.DefaultDeviceConfig(malgo.Capture)
+	cfg.Capture.Format = malgo.FormatS16
+	cfg.Capture.Channels = 1
+	cfg.SampleRate = SampleRate // miniaudio resamples from the device rate
+	dev, err := malgo.InitDevice(c.ctx.Context, cfg, malgo.DeviceCallbacks{Data: c.onData})
+	if err != nil {
+		return nil, fmt.Errorf("audio: open mic: %w", err)
+	}
+	if err := dev.Start(); err != nil {
+		dev.Uninit()
+		return nil, fmt.Errorf("audio: start mic: %w", err)
+	}
+	return dev, nil
 }
 
 func (c *Capture) onData(_, in []byte, frames uint32) {
@@ -140,8 +158,8 @@ func (c *Capture) Close() {
 	if c.Recording() {
 		c.Stop()
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.ctxMu.Lock()
+	defer c.ctxMu.Unlock()
 	if c.ctx != nil {
 		_ = c.ctx.Uninit()
 		c.ctx.Free()

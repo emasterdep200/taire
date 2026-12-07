@@ -26,6 +26,7 @@ import (
 	"github.com/emasterdep200/taire/backend/internal/pty"
 	"github.com/emasterdep200/taire/backend/internal/server"
 	"github.com/emasterdep200/taire/backend/internal/stt"
+	"github.com/emasterdep200/taire/backend/internal/tts"
 )
 
 func main() {
@@ -37,6 +38,7 @@ func main() {
 	retainDays := flag.Int("retain-days", 90, "delete history older than this many days (0 = keep forever)")
 	cfgPath := flag.String("config", "", "settings file (default: <UserConfigDir>/terminal-ex/config.json)")
 	noSTT := flag.Bool("no-stt", false, "disable speech-to-text")
+	noTTS := flag.Bool("no-tts", false, "disable text-to-speech")
 	flag.Parse()
 	log.SetOutput(os.Stderr)
 	log.SetPrefix("termexd: ")
@@ -83,6 +85,20 @@ func main() {
 		opts.Capture = audio.NewCapture()
 		opts.STT = eng
 		opts.MaxRecord = time.Duration(cfg.STT.MaxSeconds) * time.Second
+	}
+	if !*noTTS {
+		eng, err := tts.NewPiper(cfg.TTS.PiperPath, cfg.TTS.VoicesDir)
+		if err != nil {
+			log.Printf("tts: %v", err)
+		} else {
+			if err := eng.Check(); err != nil {
+				log.Printf("%v", err)
+			}
+			defer eng.Close()
+			player := audio.NewPlayer()
+			defer player.Close()
+			opts.TTS, opts.Output, opts.TTSConfig = eng, player, cfg.TTS
+		}
 	}
 	srv := server.New(*token, pty.NewManager, opts)
 	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}

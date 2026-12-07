@@ -318,7 +318,7 @@ class _HistoryTileState extends State<_HistoryTile> {
                 }),
                 _TileAction(Icons.edit_note, 'Llevar al composer',
                     () => widget.state.loadIntoComposer(r.content)),
-                const _TileAction(Icons.volume_up_outlined, 'Re-escuchar (fase 4: TTS)', null),
+                _TileAction(Icons.volume_up_outlined, 'Escuchar', () => widget.state.ttsReplay(r.content)),
               ],
             ),
             const SizedBox(height: 2),

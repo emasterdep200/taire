@@ -4,7 +4,7 @@ Terminal multiplexora de escritorio (Linux y Windows) con splits, workspaces, hi
 
 - **UI:** Flutter desktop + [`xterm`](https://pub.dev/packages/xterm) (`app/`)
 - **Backend:** daemon Go `termexd` (`backend/`): PTYs aislados (Unix PTY / Windows ConPTY), WebSocket local, historial SQLite
-- **Voz offline:** dictado con whisper.cpp (listo) · lectura en voz alta con Piper (en progreso)
+- **Voz offline:** dictado con whisper.cpp y lectura en voz alta con Piper
 
 ## Requisitos
 
@@ -19,6 +19,7 @@ make run       # compila termexd y abre la app
 make test      # tests de Go y Flutter
 make release   # bundle en app/build/linux/x64/release/bundle (con termexd al lado)
 make stt       # compila whisper-server y descarga el modelo (una vez, ~190 MB)
+make tts       # descarga Piper y voces es_ES, es_MX, en_US (una vez, ~210 MB)
 ```
 
 ### Dictado (STT offline)
@@ -30,12 +31,35 @@ make stt       # compila whisper-server y descarga el modelo (una vez, ~190 MB)
 - En el composer: chip de idioma (ES / EN / Auto) y modo **Borrador** (el texto queda para revisar) o **Auto-enviar**.
 - El servidor de Whisper arranca al empezar a hablar (el modelo carga mientras hablas) y se apaga tras 10 min sin uso.
 
-Ajustes opcionales en `~/.config/terminal-ex/config.json`:
+### Lectura en voz alta (TTS offline)
+
+`make tts` instala Piper y voces en `~/.local/share/terminal-ex/piper/`
+(otras voces: `VOICES="es_ES-sharvard-medium en_GB-alan-medium" make tts`, ver
+[piper-voices](https://huggingface.co/rhasspy/piper-voices)).
+
+- Chip **Leer** en el composer (`Ctrl+Shift+S`): lee la salida nueva del panel enfocado
+  (o de todos, en ajustes). Cada panel tiene su altavoz en la cabecera para silenciarlo.
+- Lee el texto ya renderizado por la terminal y solo líneas que se han estabilizado, así que
+  los spinners y las zonas que se redibujan (CLIs de IA) no se leen a medias. No lee apps a
+  pantalla completa (vim, htop), bordes, prompts ni el eco de lo que envías.
+- Pausa `Ctrl+Shift+P` · siguiente frase `Ctrl+Shift+N` · detener `Ctrl+Shift+X` o `Esc Esc`.
+  Cambiar de workspace detiene la lectura; mientras dictas se pausa (anti-eco).
+- Botón de ajustes (⚙): voz, velocidad 0,8–2×, volumen. En el historial, 🔊 relee cualquier entrada.
+
+### Ajustes
+
+Opcionales, en `~/.config/terminal-ex/config.json`:
 
 ```json
-{ "stt": { "language": "es", "threads": 4, "idleMinutes": 10, "maxSeconds": 120,
-           "modelPath": "", "serverPath": "", "prompt": "vocabulario: git, docker, kubectl…" } }
+{
+  "stt": { "language": "es", "threads": 4, "idleMinutes": 10, "maxSeconds": 120,
+           "modelPath": "", "serverPath": "", "prompt": "vocabulario: git, docker, kubectl…" },
+  "tts": { "voice": "es_MX-ald-medium", "rate": 1.0, "volume": 1.0, "maxQueue": 200,
+           "piperPath": "", "voicesDir": "" }
+}
 ```
+
+Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 
 ## Atajos
 
@@ -50,6 +74,9 @@ Ajustes opcionales en `~/.config/terminal-ex/config.json`:
 | `Ctrl+Shift+J` | Mostrar/ocultar composer |
 | `Ctrl+Shift+F` | Historial |
 | `Ctrl+Space` | Dictar (mantener = hablar, tocar = alternar) · `Esc` cancela |
+| `Ctrl+Shift+S` | Leer en voz alta: activar/desactivar |
+| `Ctrl+Shift+P` / `Ctrl+Shift+N` | Pausar-reanudar / siguiente frase |
+| `Ctrl+Shift+X` o `Esc Esc` | Detener la lectura |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copiar / pegar |
 
 En el composer: `Enter` envía al panel activo, `Shift+Enter` inserta salto de línea.

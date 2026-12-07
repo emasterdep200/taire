@@ -146,6 +146,30 @@ class DaemonClient {
 
   Future<void> sttCancel() => call('stt.cancel');
 
+  // ---- text-to-speech ----
+
+  Future<TtsInfo> ttsStatus() async =>
+      TtsInfo.fromJson((await call('tts.status'))['tts'] as Map<String, dynamic>);
+
+  Future<String?> ttsConfig({String? voice, double? rate, double? volume}) async {
+    final r = await call('tts.config', {'voice': ?voice, 'rate': ?rate, 'volume': ?volume});
+    return r['voice'] as String?;
+  }
+
+  /// Queues terminal text read from [paneId] (logged as tts_spoken once spoken).
+  Future<void> ttsEnqueue(int paneId, String text) =>
+      call('tts.enqueue', {'paneId': paneId, 'text': text});
+
+  /// Speaks arbitrary text (e.g. replaying a history entry).
+  Future<void> ttsSpeak(String text) => call('tts.speak', {'text': text});
+
+  /// Stops everything, or only what came from [paneId].
+  Future<void> ttsStop({int? paneId}) => call('tts.stop', {'paneId': ?paneId});
+
+  Future<void> ttsSkip() => call('tts.skip');
+  Future<void> ttsPause() => call('tts.pause');
+  Future<void> ttsResume() => call('tts.resume');
+
   // ---- preferences ----
 
   Future<Map<String, String>> prefs() async {

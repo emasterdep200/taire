@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/voice.dart';
 import '../shortcuts.dart';
 import '../state/app_state.dart';
+import 'tts_controls.dart';
 
 /// The single chat-like input that targets the active pane.
 /// Enter sends, Shift+Enter inserts a newline.
@@ -101,6 +102,8 @@ class _FloatingComposerState extends State<FloatingComposer> {
                 else
                   Expanded(child: _SttStatus(state: state)),
                 const SizedBox(width: 6),
+                TtsToggle(state: state),
+                const SizedBox(width: 4),
                 _Chip(
                   label: state.voiceLang.label,
                   tooltip: 'Idioma del dictado (clic para cambiar)',
@@ -117,6 +120,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
                 ),
               ],
             ),
+            if (state.ttsStatus.state != TtsPlayback.idle) TtsNowReading(state: state),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [

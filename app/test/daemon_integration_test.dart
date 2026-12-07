@@ -81,4 +81,33 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(states, containsAllInOrder(['recording', 'transcribing', 'idle']));
   }, skip: bin == null ? 'termexd not built (make backend)' : false);
+
+  test('text-to-speech with real piper (silent)', () async {
+    final states = <String>[];
+    final client = DaemonClient(
+      onOutput: (_, _) {},
+      onEvent: (e) {
+        if (e['ev'] == 'tts_state') states.add(e['state'] as String);
+      },
+      args: ['-db', '${Directory.systemTemp.createTempSync('termex').path}/h.db'],
+    );
+    await client.start();
+    addTearDown(client.dispose);
+    final info = await client.ttsStatus();
+    if (!info.available || Platform.environment['TERMEX_AUDIO'] != '1') {
+      markTestSkipped('needs scripts/setup-tts.sh and TERMEX_AUDIO=1 (reason=${info.reason})');
+      return;
+    }
+    expect(info.voices, isNotEmpty);
+    await client.ttsConfig(volume: 0); // silent: exercises piper + output device only
+    final pane = await client.spawn(workspaceId: 1);
+    await client.ttsEnqueue(pane, 'Hola. Esta es una prueba.');
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (!(states.contains('speaking') && states.last == 'idle') && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(states, containsAllInOrder(['speaking', 'idle']));
+    final rows = await client.searchHistory(const HistoryQuery(kinds: [HistoryKind.ttsSpoken]));
+    expect(rows.map((r) => r.content), containsAll(['Hola.', 'Esta es una prueba.']));
+  }, skip: bin == null ? 'termexd not built (make backend)' : false);
 }

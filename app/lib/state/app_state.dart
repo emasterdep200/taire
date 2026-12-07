@@ -9,6 +9,7 @@ import '../models/history.dart';
 import '../models/layout.dart';
 import '../models/voice.dart';
 import '../services/daemon.dart';
+import '../services/tts_reader.dart';
 
 const kScrollbackLines = 10000;
 
@@ -32,7 +33,14 @@ class PaneSession {
       if (w > 0 && h > 0) daemon.resize(id, w, h).catchError((_) {});
     };
     terminal.onTitleChange = (t) => title.value = t;
+    reader = TtsReader(terminal, (text) => daemon.ttsEnqueue(id, text).catchError((_) {}));
   }
+
+  /// Reads this pane's new output aloud while active.
+  late final TtsReader reader;
+
+  /// Per-pane switch for reading aloud (the global switch must be on too).
+  bool ttsEnabled = true;
 
   final int id;
   final Terminal terminal;
@@ -49,6 +57,7 @@ class PaneSession {
   void feed(Uint8List bytes) => _decoder.add(bytes);
 
   void dispose() {
+    reader.stop();
     _decoder.close();
     focusNode.dispose();
     title.dispose();
@@ -84,6 +93,12 @@ class AppState extends ChangeNotifier {
   /// One-shot messages for the UI (shown as snack bars).
   final notice = ValueNotifier<String?>(null);
 
+  // ---- text-to-speech state ----
+  TtsInfo ttsInfo = TtsInfo.unknown;
+  TtsStatus ttsStatus = const TtsStatus();
+  bool ttsOn = false;
+  bool ttsFocusOnly = true;
+
   // Push-to-talk: hold Ctrl+Space to talk; a short tap toggles instead.
   DateTime? _pttDownAt;
   bool _pttHeld = false;
@@ -95,6 +110,7 @@ class AppState extends ChangeNotifier {
     try {
       await daemon.start();
       await _loadVoice();
+      await _loadTts();
       await _restore();
       if (workspaces.isEmpty) await newWorkspace();
       _ready = true;
@@ -288,6 +304,116 @@ class AppState extends ChangeNotifier {
     focusComposer();
   }
 
+  // ---- text-to-speech ----
+
+  Future<void> _loadTts() async {
+    try {
+      ttsInfo = await daemon.ttsStatus();
+      final p = await daemon.prefs();
+      ttsOn = p['tts.enabled'] == 'true';
+      ttsFocusOnly = p['tts.focusOnly'] != 'false';
+      final voice = p['tts.voice'];
+      final rate = double.tryParse(p['tts.rate'] ?? '');
+      final volume = double.tryParse(p['tts.volume'] ?? '');
+      if (voice != null || rate != null || volume != null) {
+        final v = await daemon.ttsConfig(voice: voice, rate: rate, volume: volume);
+        ttsInfo = ttsInfo.copyWith(voice: v, rate: rate, volume: volume);
+      }
+    } catch (e) {
+      ttsInfo = TtsInfo(available: false, reason: e.toString());
+    }
+  }
+
+  bool _ttsEligible(PaneSession s) {
+    if (!ttsOn || !ttsInfo.available || !s.ttsEnabled) return false;
+    if (!ttsFocusOnly) return workspaces.any((w) => w.contains(s.id));
+    return workspaces.isNotEmpty && active.activePaneId == s.id;
+  }
+
+  /// Starts/stops each pane's reader to match the current rules.
+  void _syncReaders() {
+    for (final s in sessions.values) {
+      if (_ttsEligible(s)) {
+        s.reader.start();
+      } else if (s.reader.active) {
+        s.reader.stop();
+        daemon.ttsStop(paneId: s.id).catchError((_) {});
+      }
+    }
+  }
+
+  void toggleTts() {
+    if (!ttsInfo.available) {
+      notice.value = 'Lectura en voz alta no disponible: ${ttsInfo.reason ?? 'sin configurar'}';
+      return;
+    }
+    ttsOn = !ttsOn;
+    daemon.setPref('tts.enabled', '$ttsOn').catchError((_) {});
+    if (!ttsOn) daemon.ttsStop().catchError((_) {});
+    _syncReaders();
+    notifyListeners();
+  }
+
+  void setTtsFocusOnly(bool v) {
+    ttsFocusOnly = v;
+    daemon.setPref('tts.focusOnly', '$v').catchError((_) {});
+    _syncReaders();
+    notifyListeners();
+  }
+
+  void togglePaneTts(int paneId) {
+    final s = sessions[paneId];
+    if (s == null) return;
+    s.ttsEnabled = !s.ttsEnabled;
+    _syncReaders();
+    notifyListeners();
+  }
+
+  Future<void> setTtsVoice(String voiceId) async {
+    try {
+      final v = await daemon.ttsConfig(voice: voiceId);
+      ttsInfo = ttsInfo.copyWith(voice: v);
+      daemon.setPref('tts.voice', v ?? voiceId).catchError((_) {});
+      notifyListeners();
+    } catch (e) {
+      notice.value = 'No se pudo cambiar la voz: $e';
+    }
+  }
+
+  /// Updates the shown speed while dragging, without restarting Piper.
+  void previewTtsRate(double rate) {
+    ttsInfo = ttsInfo.copyWith(rate: rate);
+    notifyListeners();
+  }
+
+  void setTtsRate(double rate) {
+    ttsInfo = ttsInfo.copyWith(rate: rate);
+    notifyListeners();
+    daemon.ttsConfig(rate: rate).catchError((_) => null);
+    daemon.setPref('tts.rate', rate.toStringAsFixed(2)).catchError((_) {});
+  }
+
+  void setTtsVolume(double volume) {
+    ttsInfo = ttsInfo.copyWith(volume: volume);
+    notifyListeners();
+    daemon.ttsConfig(volume: volume).catchError((_) => null);
+    daemon.setPref('tts.volume', volume.toStringAsFixed(2)).catchError((_) {});
+  }
+
+  void ttsStopAll() => daemon.ttsStop().catchError((_) {});
+  void ttsSkip() => daemon.ttsSkip().catchError((_) {});
+  void ttsTogglePause() => (ttsStatus.state == TtsPlayback.paused ? daemon.ttsResume() : daemon.ttsPause())
+      .catchError((_) {});
+
+  /// Reads a history entry aloud.
+  void ttsReplay(String text) {
+    if (!ttsInfo.available) {
+      notice.value = 'Lectura en voz alta no disponible: ${ttsInfo.reason ?? 'sin configurar'}';
+      return;
+    }
+    daemon.ttsSpeak(text).catchError((e) => notice.value = 'No se pudo leer: $e');
+  }
+
   // ---- panes & workspaces ----
 
   Future<PaneSession> _spawn(int workspaceId, {String? cwd}) async {
@@ -323,6 +449,7 @@ class AppState extends ChangeNotifier {
   void switchWorkspace(int index) {
     if (index < 0 || index >= workspaces.length || index == activeIndex) return;
     activeIndex = index;
+    if (ttsStatus.state != TtsPlayback.idle) ttsStopAll(); // leaving: stop reading it
     _changedAndFocus();
   }
 
@@ -352,6 +479,7 @@ class AppState extends ChangeNotifier {
     if (!ws.contains(id)) return;
     if (ws.activePaneId != id) {
       ws.activePaneId = id;
+      _syncReaders();
       notifyListeners();
     }
     if (requestFocus) sessions[id]?.focusNode.requestFocus();
@@ -385,6 +513,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _sendTo(PaneSession s, String text, {bool submit = true, required HistoryKind kind}) {
+    s.reader.ignoreEcho(text); // don't read back what the user just sent
     if (text.isNotEmpty) s.terminal.paste(text);
     if (submit) s.terminal.textInput('\r');
     if (text.trim().isNotEmpty) daemon.log(s.id, kind, text).catchError((_) {});
@@ -449,6 +578,11 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       case 'stt_level':
         micLevel.value = (ev['level'] as num).toDouble();
+      case 'tts_state':
+        ttsStatus = TtsStatus.fromJson(ev);
+        notifyListeners();
+      case 'tts_error':
+        notice.value = 'Error de voz: ${ev['error']}';
       case 'stt_limit':
         notice.value = 'Límite de grabación alcanzado';
         stopDictation();
@@ -482,6 +616,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _changedAndFocus() {
+    _syncReaders();
     notifyListeners();
     _scheduleSave();
     WidgetsBinding.instance.addPostFrameCallback((_) {
