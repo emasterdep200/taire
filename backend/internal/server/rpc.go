@@ -26,6 +26,9 @@ type request struct {
 	Query       *history.Query            `json:"query"`
 	Workspaces  []history.WorkspaceRecord `json:"workspaces"`
 	ActiveIndex int                       `json:"activeIndex"`
+	Language    string                    `json:"language"`
+	Key         string                    `json:"key"`
+	Value       string                    `json:"value"`
 }
 
 func (s *Server) handle(req request) map[string]any {
@@ -91,6 +94,30 @@ func (s *Server) handle(req request) map[string]any {
 			req.Workspaces[i].Layout = s.annotateLayout(req.Workspaces[i].Layout)
 		}
 		err = s.store.SaveWorkspaces(req.Workspaces, req.ActiveIndex)
+	case "prefs.get":
+		if s.store == nil {
+			resp["prefs"] = map[string]string{}
+			break
+		}
+		resp["prefs"], err = s.store.Prefs()
+	case "prefs.set":
+		if s.store == nil {
+			err = errNoHistory
+			break
+		}
+		err = s.store.SetPref(req.Key, req.Value)
+	case "stt.status":
+		resp["stt"] = s.sttStatus()
+	case "stt.start":
+		err = s.sttStart()
+	case "stt.stop":
+		var res map[string]any
+		res, err = s.sttStop(req.Language)
+		for k, v := range res {
+			resp[k] = v
+		}
+	case "stt.cancel":
+		s.sttCancel()
 	case "workspaces.load":
 		if s.store == nil {
 			err = errNoHistory

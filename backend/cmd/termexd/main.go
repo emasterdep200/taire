@@ -20,9 +20,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/emasterdep200/taire/backend/internal/audio"
+	"github.com/emasterdep200/taire/backend/internal/config"
 	"github.com/emasterdep200/taire/backend/internal/history"
 	"github.com/emasterdep200/taire/backend/internal/pty"
 	"github.com/emasterdep200/taire/backend/internal/server"
+	"github.com/emasterdep200/taire/backend/internal/stt"
 )
 
 func main() {
@@ -32,6 +35,8 @@ func main() {
 	dbPath := flag.String("db", "", "history database path (default: per-user data dir)")
 	noHistory := flag.Bool("no-history", false, "disable SQLite history")
 	retainDays := flag.Int("retain-days", 90, "delete history older than this many days (0 = keep forever)")
+	cfgPath := flag.String("config", "", "settings file (default: <UserConfigDir>/terminal-ex/config.json)")
+	noSTT := flag.Bool("no-stt", false, "disable speech-to-text")
 	flag.Parse()
 	log.SetOutput(os.Stderr)
 	log.SetPrefix("termexd: ")
@@ -65,7 +70,21 @@ func main() {
 			}
 		}
 	}
-	srv := server.New(*token, pty.NewManager, store)
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Printf("config: %v (using defaults)", err)
+	}
+	opts := server.Options{Store: store}
+	if !*noSTT {
+		eng := stt.New(cfg.STT)
+		if err := eng.Check(); err != nil {
+			log.Printf("%v", err) // still exposed so the UI can explain how to set it up
+		}
+		opts.Capture = audio.NewCapture()
+		opts.STT = eng
+		opts.MaxRecord = time.Duration(cfg.STT.MaxSeconds) * time.Second
+	}
+	srv := server.New(*token, pty.NewManager, opts)
 	httpSrv := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	hs, _ := json.Marshal(map[string]any{

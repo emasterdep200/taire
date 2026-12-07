@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'models/layout.dart';
+import 'models/voice.dart';
 import 'state/app_state.dart';
 
 /// Terminal-local shortcuts: keep Ctrl+A/Ctrl+V for the shell.
@@ -23,12 +24,29 @@ final terminalShortcuts = <ShortcutActivator, Intent>{
 ///   Ctrl+Shift+K       focus composer (or back to the pane)
 ///   Ctrl+Shift+J       show/hide composer
 ///   Ctrl+Shift+F       history search panel
+///   Ctrl+Space         dictate: hold to talk, tap to start/stop
+///   Esc                cancel dictation (while recording/transcribing)
 KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
-  if (event is KeyUpEvent) return KeyEventResult.ignored;
-  final kb = HardwareKeyboard.instance;
   final key = event.logicalKey;
+  if (event is KeyUpEvent) {
+    if (key == LogicalKeyboardKey.space && state.isPushToTalkHeld) {
+      state.pushToTalkUp();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+  final kb = HardwareKeyboard.instance;
   final ctrl = kb.isControlPressed, shift = kb.isShiftPressed, alt = kb.isAltPressed;
   final repeat = event is KeyRepeatEvent;
+
+  if (ctrl && !shift && !alt && key == LogicalKeyboardKey.space) {
+    if (!repeat) state.pushToTalkDown();
+    return KeyEventResult.handled;
+  }
+  if (key == LogicalKeyboardKey.escape && state.sttState != SttState.idle) {
+    state.cancelDictation();
+    return KeyEventResult.handled;
+  }
 
   if (ctrl && shift && !alt) {
     if (repeat) return KeyEventResult.handled;

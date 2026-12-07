@@ -7,6 +7,7 @@ import 'package:xterm/xterm.dart';
 
 import '../models/history.dart';
 import '../models/layout.dart';
+import '../models/voice.dart';
 import '../services/daemon.dart';
 
 const kScrollbackLines = 10000;
@@ -69,12 +70,31 @@ class AppState extends ChangeNotifier {
   Timer? _saveTimer;
   bool _ready = false;
 
+  // ---- voice state ----
+  SttInfo sttInfo = SttInfo.unknown;
+  SttState sttState = SttState.idle;
+  final micLevel = ValueNotifier<double>(0);
+  DateTime? recordingSince;
+  bool voiceAutoSend = false;
+  VoiceLang voiceLang = VoiceLang.es;
+
+  /// True while the composer text came from dictation (logged as user_voice).
+  bool composerFromVoice = false;
+
+  /// One-shot messages for the UI (shown as snack bars).
+  final notice = ValueNotifier<String?>(null);
+
+  // Push-to-talk: hold Ctrl+Space to talk; a short tap toggles instead.
+  DateTime? _pttDownAt;
+  bool _pttHeld = false;
+
   Workspace get active => workspaces[activeIndex];
   PaneSession? get activeSession => sessions[active.activePaneId];
 
   Future<void> init() async {
     try {
       await daemon.start();
+      await _loadVoice();
       await _restore();
       if (workspaces.isEmpty) await newWorkspace();
       _ready = true;
@@ -148,6 +168,124 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('save workspaces: $e');
     }
+  }
+
+  // ---- voice (speech-to-text) ----
+
+  Future<void> _loadVoice() async {
+    try {
+      sttInfo = await daemon.sttStatus();
+      final prefs = await daemon.prefs();
+      voiceAutoSend = prefs['stt.autoSend'] == 'true';
+      voiceLang = VoiceLang.parse(prefs['stt.lang'] ?? sttInfo.language);
+    } catch (e) {
+      sttInfo = SttInfo(available: false, reason: e.toString());
+    }
+    composerController.addListener(() {
+      if (composerController.text.isEmpty) composerFromVoice = false;
+    });
+  }
+
+  void setVoiceAutoSend(bool v) {
+    voiceAutoSend = v;
+    notifyListeners();
+    daemon.setPref('stt.autoSend', '$v').catchError((_) {});
+  }
+
+  void cycleVoiceLang() {
+    voiceLang = voiceLang.next;
+    notifyListeners();
+    daemon.setPref('stt.lang', voiceLang.name).catchError((_) {});
+  }
+
+  Future<void> startDictation() async {
+    if (sttState != SttState.idle) return;
+    if (!sttInfo.available) {
+      notice.value = 'Dictado no disponible: ${sttInfo.reason ?? 'sin configurar'}';
+      return;
+    }
+    try {
+      await daemon.sttStart();
+      recordingSince = DateTime.now();
+    } catch (e) {
+      notice.value = 'No se pudo abrir el micrófono: $e';
+    }
+  }
+
+  Future<void> stopDictation() async {
+    if (sttState != SttState.recording) return;
+    final target = activeSession; // the pane focused when the user stopped talking
+    try {
+      final r = await daemon.sttStop(lang: voiceLang);
+      if (r.text.isEmpty) {
+        notice.value = switch (r.skipped) {
+          'too_short' => 'Grabación demasiado corta',
+          'silence' => 'No se detectó voz',
+          'cancelled' => null,
+          _ => 'No se reconoció texto',
+        };
+        return;
+      }
+      if (voiceAutoSend && target != null && sessions.containsKey(target.id)) {
+        _sendTo(target, r.text, kind: HistoryKind.userVoice);
+      } else {
+        _insertDictation(r.text);
+      }
+    } catch (e) {
+      notice.value = 'Error de transcripción: $e';
+    }
+  }
+
+  Future<void> cancelDictation() async {
+    if (sttState == SttState.idle) return;
+    await daemon.sttCancel().catchError((_) {});
+  }
+
+  /// Mic button: start, or stop and transcribe.
+  void toggleDictation() =>
+      sttState == SttState.idle ? startDictation() : stopDictation();
+
+  /// Ctrl+Space pressed: hold to talk, tap to toggle.
+  void pushToTalkDown() {
+    if (sttState == SttState.recording) {
+      stopDictation(); // second tap in toggle mode
+      return;
+    }
+    if (sttState != SttState.idle) return;
+    _pttDownAt = DateTime.now();
+    _pttHeld = true;
+    startDictation();
+  }
+
+  /// Space released after Ctrl+Space.
+  void pushToTalkUp() {
+    if (!_pttHeld) return;
+    _pttHeld = false;
+    final down = _pttDownAt;
+    _pttDownAt = null;
+    // A quick tap (< 400 ms) leaves the mic open until the next tap.
+    if (down != null && DateTime.now().difference(down) >= const Duration(milliseconds: 400)) {
+      stopDictation();
+    }
+  }
+
+  bool get isPushToTalkHeld => _pttHeld;
+
+  void _insertDictation(String text) {
+    final c = composerController;
+    final current = c.text;
+    final sel = c.selection;
+    final at = sel.isValid ? sel.start : current.length;
+    final before = current.substring(0, at);
+    final after = current.substring(sel.isValid ? sel.end : at);
+    final sep = before.isEmpty || before.endsWith(' ') || before.endsWith('\n') ? '' : ' ';
+    final insert = '$sep$text';
+    c.value = TextEditingValue(
+      text: '$before$insert$after',
+      selection: TextSelection.collapsed(offset: before.length + insert.length),
+    );
+    composerFromVoice = true;
+    focusComposer();
   }
 
   // ---- panes & workspaces ----
@@ -236,13 +374,20 @@ class AppState extends ChangeNotifier {
 
   /// Sends composer text to the active pane as if pasted, then presses Enter.
   /// Bracketed paste (when the program enables it) keeps multi-line prompts intact.
-  bool sendToActive(String text, {bool submit = true, HistoryKind kind = HistoryKind.userText}) {
+  bool sendToActive(String text, {bool submit = true, HistoryKind? kind}) {
     final s = activeSession;
     if (s == null) return false;
+    _sendTo(s, text,
+        submit: submit,
+        kind: kind ?? (composerFromVoice ? HistoryKind.userVoice : HistoryKind.userText));
+    composerFromVoice = false;
+    return true;
+  }
+
+  void _sendTo(PaneSession s, String text, {bool submit = true, required HistoryKind kind}) {
     if (text.isNotEmpty) s.terminal.paste(text);
     if (submit) s.terminal.textInput('\r');
     if (text.trim().isNotEmpty) daemon.log(s.id, kind, text).catchError((_) {});
-    return true;
   }
 
   void toggleComposer() {
@@ -295,6 +440,18 @@ class AppState extends ChangeNotifier {
           s.cwd = cwd;
           _scheduleSave(); // so a restart reopens the shell here
         }
+      case 'stt_state':
+        sttState = SttState.fromWire(ev['state'] as String?);
+        if (sttState != SttState.recording) {
+          micLevel.value = 0;
+          recordingSince = null;
+        }
+        notifyListeners();
+      case 'stt_level':
+        micLevel.value = (ev['level'] as num).toDouble();
+      case 'stt_limit':
+        notice.value = 'Límite de grabación alcanzado';
+        stopDictation();
       case 'disconnected':
         fatalError ??= 'Lost connection to termexd.';
         notifyListeners();
@@ -341,6 +498,8 @@ class AppState extends ChangeNotifier {
     }
     composerFocus.dispose();
     composerController.dispose();
+    micLevel.dispose();
+    notice.dispose();
     daemon.dispose();
     super.dispose();
   }

@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/emasterdep200/taire/backend/internal/config"
 	_ "modernc.org/sqlite"
 )
 
@@ -109,19 +110,7 @@ type Store struct {
 
 // DefaultPath returns the per-user database location.
 func DefaultPath() (string, error) {
-	var base string
-	if la := os.Getenv("LOCALAPPDATA"); la != "" {
-		base = la
-	} else if x := os.Getenv("XDG_DATA_HOME"); x != "" {
-		base = x
-	} else {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(base, "terminal-ex", "history.db"), nil
+	return filepath.Join(config.DataDir(), "history.db"), nil
 }
 
 // Open opens (creating if needed) the database at path.
@@ -364,6 +353,34 @@ func (s *Store) LoadWorkspaces() ([]WorkspaceRecord, int, error) {
 		active = 0
 	}
 	return out, active, nil
+}
+
+// Prefs returns UI preferences (keys prefixed "pref."), without the prefix.
+func (s *Store) Prefs() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key, value FROM app_state WHERE key LIKE 'pref.%'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[strings.TrimPrefix(k, "pref.")] = v
+	}
+	return out, rows.Err()
+}
+
+// SetPref stores one UI preference.
+func (s *Store) SetPref(key, value string) error {
+	if key == "" || len(key) > 64 || len(value) > 4096 {
+		return errors.New("history: invalid preference")
+	}
+	_, err := s.db.Exec(`INSERT INTO app_state(key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, "pref."+key, value)
+	return err
 }
 
 // Query filters history. Zero values mean "any".

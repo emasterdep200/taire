@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/voice.dart';
 import '../shortcuts.dart';
 import '../state/app_state.dart';
 
@@ -41,6 +42,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
       return KeyEventResult.handled;
     }
     if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+      // (Esc during dictation was already handled as "cancel" by handleGlobalKey.)
       state.activeSession?.focusNode.requestFocus();
       return KeyEventResult.handled;
     }
@@ -57,6 +59,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
     final scheme = Theme.of(context).colorScheme;
     final ws = state.active;
     final session = state.activeSession;
+    final stt = state.sttState;
 
     return Material(
       elevation: 8,
@@ -72,20 +75,46 @@ class _FloatingComposerState extends State<FloatingComposer> {
               children: [
                 Icon(Icons.subdirectory_arrow_right, size: 14, color: scheme.primary),
                 const SizedBox(width: 4),
-                if (session != null)
-                  ValueListenableBuilder(
-                    valueListenable: session.title,
-                    builder: (_, title, _) => Text(
-                      '${ws.name} · #${session.id} $title',
-                      style: TextStyle(fontSize: 11, color: scheme.primary),
+                Flexible(
+                  child: session != null
+                      ? ValueListenableBuilder(
+                          valueListenable: session.title,
+                          builder: (_, title, _) => Text(
+                            '${ws.name} · #${session.id} $title',
+                            style: TextStyle(fontSize: 11, color: scheme.primary),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        )
+                      : Text('Sin panel activo',
+                          style: TextStyle(fontSize: 11, color: scheme.error)),
+                ),
+                const SizedBox(width: 8),
+                if (stt == SttState.idle)
+                  Expanded(
+                    child: Text(
+                      'Enter envía · Shift+Enter nueva línea · Ctrl+Space dictar',
+                      textAlign: TextAlign.right,
                       overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, color: scheme.outline),
                     ),
                   )
                 else
-                  Text('Sin panel activo', style: TextStyle(fontSize: 11, color: scheme.error)),
-                const Spacer(),
-                Text('Enter envía · Shift+Enter nueva línea · Esc vuelve al panel',
-                    style: TextStyle(fontSize: 10, color: scheme.outline)),
+                  Expanded(child: _SttStatus(state: state)),
+                const SizedBox(width: 6),
+                _Chip(
+                  label: state.voiceLang.label,
+                  tooltip: 'Idioma del dictado (clic para cambiar)',
+                  onTap: state.cycleVoiceLang,
+                ),
+                const SizedBox(width: 4),
+                _Chip(
+                  label: state.voiceAutoSend ? 'Auto-enviar' : 'Borrador',
+                  tooltip: state.voiceAutoSend
+                      ? 'El dictado se envía directo al panel'
+                      : 'El dictado queda en el composer para revisarlo',
+                  highlighted: state.voiceAutoSend,
+                  onTap: () => state.setVoiceAutoSend(!state.voiceAutoSend),
+                ),
               ],
             ),
             Row(
@@ -101,15 +130,12 @@ class _FloatingComposerState extends State<FloatingComposer> {
                     decoration: const InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
-                      hintText: 'Escribe un comando o prompt para el panel activo…',
+                      hintText: 'Escribe o dicta un comando o prompt para el panel activo…',
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Dictar (fase 3: STT offline)',
-                  onPressed: null,
-                  icon: const Icon(Icons.mic_none),
-                ),
+                _MicButton(state: state),
+                const SizedBox(width: 4),
                 IconButton.filled(
                   tooltip: 'Enviar (Enter)',
                   onPressed: _send,
@@ -121,5 +147,145 @@ class _FloatingComposerState extends State<FloatingComposer> {
         ),
       ),
     );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.tooltip, required this.onTap, this.highlighted = false});
+  final String label;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            color: highlighted ? scheme.tertiaryContainer : null,
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                fontSize: 10,
+                color: highlighted ? scheme.onTertiaryContainer : scheme.onSurfaceVariant,
+              )),
+        ),
+      ),
+    );
+  }
+}
+
+/// "● Grabando 0:03 ▮▮▮▯▯ · Esc cancela" / "Transcribiendo…"
+class _SttStatus extends StatelessWidget {
+  const _SttStatus({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (state.sttState == SttState.transcribing) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5)),
+          const SizedBox(width: 6),
+          Text('Transcribiendo… · Esc cancela',
+              style: TextStyle(fontSize: 10, color: scheme.tertiary)),
+        ],
+      );
+    }
+    // Levels arrive every ~50 ms, which also ticks the timer.
+    return ValueListenableBuilder<double>(
+      valueListenable: state.micLevel,
+      builder: (context, level, _) {
+        final since = state.recordingSince;
+        final secs = since == null ? 0 : DateTime.now().difference(since).inSeconds;
+        final time = '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Icon(Icons.fiber_manual_record, size: 10, color: scheme.error),
+            const SizedBox(width: 4),
+            Text('Grabando $time',
+                style: TextStyle(fontSize: 10, color: scheme.error, fontFeatures: const [
+                  FontFeature.tabularFigures(),
+                ])),
+            const SizedBox(width: 6),
+            SizedBox(
+              width: 60,
+              height: 4,
+              child: LinearProgressIndicator(
+                // Speech RMS is mostly 0..0.3; stretch it for visibility.
+                value: (level * 4).clamp(0.0, 1.0),
+                color: scheme.error,
+                backgroundColor: scheme.surfaceContainerHighest,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              state.isPushToTalkHeld ? '· suelta para transcribir' : '· clic/Ctrl+Space para terminar · Esc cancela',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: scheme.outline),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MicButton extends StatelessWidget {
+  const _MicButton({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    switch (state.sttState) {
+      case SttState.transcribing:
+        return const Padding(
+          padding: EdgeInsets.all(12),
+          child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+        );
+      case SttState.recording:
+        return ValueListenableBuilder<double>(
+          valueListenable: state.micLevel,
+          builder: (_, level, _) => Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: scheme.error.withValues(alpha: 0.45),
+                  blurRadius: 4 + (level * 60).clamp(0, 14),
+                  spreadRadius: (level * 20).clamp(0, 4),
+                ),
+              ],
+            ),
+            child: IconButton.filled(
+              style: IconButton.styleFrom(backgroundColor: scheme.error),
+              tooltip: 'Terminar y transcribir',
+              onPressed: state.stopDictation,
+              icon: Icon(Icons.stop, size: 18, color: scheme.onError),
+            ),
+          ),
+        );
+      case SttState.idle:
+        final info = state.sttInfo;
+        return IconButton(
+          tooltip: info.available
+              ? 'Dictar (${info.model ?? 'whisper'}) · Ctrl+Space: mantener = hablar, tocar = alternar'
+              : 'Dictado no disponible: ${info.reason ?? ''}',
+          onPressed: info.available ? state.startDictation : null,
+          icon: const Icon(Icons.mic_none),
+        );
+    }
   }
 }

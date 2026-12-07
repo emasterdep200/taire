@@ -148,3 +148,20 @@ func TestEnqueueNeverBlocks(t *testing.T) {
 		t.Fatal("nothing stored")
 	}
 }
+
+func TestPrefs(t *testing.T) {
+	s := openTest(t)
+	if err := s.SetPref("stt.autoSend", "true"); err != nil {
+		t.Fatal(err)
+	}
+	s.SetPref("stt.autoSend", "false")
+	s.SetPref("stt.lang", "en")
+	s.SaveWorkspaces(nil, 0) // writes a non-pref key that must not leak
+	p, err := s.Prefs()
+	if err != nil || len(p) != 2 || p["stt.autoSend"] != "false" || p["stt.lang"] != "en" {
+		t.Fatalf("%v %v", p, err)
+	}
+	if s.SetPref("", "x") == nil {
+		t.Fatal("empty key accepted")
+	}
+}

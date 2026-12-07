@@ -23,6 +23,8 @@ type testClient struct {
 	ws  *websocket.Conn
 	ctx context.Context
 	out map[uint32]*strings.Builder
+	// events holds every JSON frame read so far that no predicate consumed.
+	events []map[string]any
 }
 
 func dial(t *testing.T, url string) *testClient {
@@ -62,7 +64,20 @@ func (c *testClient) next(pred func(map[string]any) bool) map[string]any {
 		if pred != nil && pred(m) {
 			return m
 		}
+		c.events = append(c.events, m)
 	}
+}
+
+// waitEvent returns the first frame matching pred, including ones already read.
+func (c *testClient) waitEvent(pred func(map[string]any) bool) map[string]any {
+	c.t.Helper()
+	for i, m := range c.events {
+		if pred(m) {
+			c.events = append(c.events[:i], c.events[i+1:]...)
+			return m
+		}
+	}
+	return c.next(pred)
 }
 
 func (c *testClient) call(req map[string]any) map[string]any {
@@ -89,7 +104,7 @@ func (c *testClient) waitOutput(id uint32, s string) {
 func shManager(o pty.OutputFunc, e pty.ExitFunc) *pty.Manager { return pty.NewManager(o, e) }
 
 func TestRejectsBadToken(t *testing.T) {
-	ts := httptest.NewServer(New("secret", shManager, nil).Handler())
+	ts := httptest.NewServer(New("secret", shManager, Options{}).Handler())
 	defer ts.Close()
 	resp, err := http.Get(ts.URL + "/ws?token=nope")
 	if err != nil {
@@ -107,7 +122,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	s := New("secret", shManager, store)
+	s := New("secret", shManager, Options{Store: store})
 	defer s.Shutdown()
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()

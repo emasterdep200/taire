@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:web_socket_channel/io.dart';
 
 import '../models/history.dart';
+import '../models/voice.dart';
 
 class DaemonException implements Exception {
   DaemonException(this.message);
@@ -131,6 +132,29 @@ class DaemonClient {
       call('resize', {'paneId': paneId, 'cols': cols, 'rows': rows});
 
   Future<void> close(int paneId) => call('close', {'paneId': paneId});
+
+  // ---- speech-to-text ----
+
+  Future<SttInfo> sttStatus() async =>
+      SttInfo.fromJson((await call('stt.status'))['stt'] as Map<String, dynamic>);
+
+  Future<void> sttStart() => call('stt.start');
+
+  /// Stops recording and waits for the transcription.
+  Future<SttResult> sttStop({VoiceLang? lang}) async =>
+      SttResult.fromJson(await call('stt.stop', {'language': ?lang?.name}));
+
+  Future<void> sttCancel() => call('stt.cancel');
+
+  // ---- preferences ----
+
+  Future<Map<String, String>> prefs() async {
+    final r = await call('prefs.get');
+    return (r['prefs'] as Map? ?? const {}).map((k, v) => MapEntry(k as String, v as String));
+  }
+
+  Future<void> setPref(String key, String value) =>
+      call('prefs.set', {'key': key, 'value': value});
 
   /// Records user-originated text (composer, dictation) in the history.
   Future<void> log(int paneId, HistoryKind kind, String text) =>

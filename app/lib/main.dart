@@ -39,11 +39,27 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    state.notice.addListener(_showNotice);
     state.init();
+  }
+
+  void _showNotice() {
+    final msg = state.notice.value;
+    if (msg == null || !mounted) return;
+    state.notice.value = null;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(msg),
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+        width: 520,
+      ));
   }
 
   @override
   void dispose() {
+    state.notice.removeListener(_showNotice);
     state.dispose();
     super.dispose();
   }

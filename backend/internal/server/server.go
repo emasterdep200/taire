@@ -34,15 +34,31 @@ type Server struct {
 	ptys  *pty.Manager
 	store *history.Store    // nil when history is disabled
 	rec   *history.Recorder // nil when history is disabled
+	voice *voice            // nil when STT is disabled
 
 	mu   sync.Mutex
 	conn *client
 }
 
+// Options holds the optional subsystems; nil fields disable them.
+type Options struct {
+	Store     *history.Store
+	Capture   AudioCapture
+	STT       Transcriber
+	MaxRecord time.Duration // default 2 minutes
+}
+
 // New creates a server; it wires itself as the manager's output/exit sink.
-// store may be nil to disable history.
-func New(token string, newManager func(pty.OutputFunc, pty.ExitFunc) *pty.Manager, store *history.Store) *Server {
+func New(token string, newManager func(pty.OutputFunc, pty.ExitFunc) *pty.Manager, opts Options) *Server {
+	store := opts.Store
 	s := &Server{token: token, store: store}
+	if opts.Capture != nil && opts.STT != nil {
+		maxRec := opts.MaxRecord
+		if maxRec <= 0 {
+			maxRec = 2 * time.Minute
+		}
+		s.voice = &voice{cap: opts.Capture, eng: opts.STT, max: maxRec, state: sttIdle}
+	}
 	if store != nil {
 		s.rec = history.NewRecorder(store)
 		s.rec.OnMeta = s.onMeta
@@ -53,6 +69,7 @@ func New(token string, newManager func(pty.OutputFunc, pty.ExitFunc) *pty.Manage
 
 // Shutdown kills every pane and flushes history (the store is closed by the caller).
 func (s *Server) Shutdown() {
+	s.closeVoice()
 	s.ptys.CloseAll()
 	if s.rec != nil {
 		s.rec.Close()
@@ -169,7 +186,7 @@ func (s *Server) readLoop(c *client) {
 				continue
 			}
 			switch req.Op {
-			case "spawn", "close", "history.search", "workspaces.save", "workspaces.load":
+			case "spawn", "close", "history.search", "workspaces.save", "workspaces.load", "stt.stop":
 				// May block briefly; keep the read loop responsive.
 				go func() { s.sendJSON(c, s.handle(req)) }()
 			default:
@@ -188,6 +205,30 @@ func (s *Server) enqueue(c *client, m outMsg) bool {
 		return true
 	case <-c.ctx.Done():
 		return false
+	}
+}
+
+// broadcast sends an event to the attached UI, if any.
+func (s *Server) broadcast(v any) {
+	if c := s.current(); c != nil {
+		s.sendJSON(c, v)
+	}
+}
+
+// tryBroadcast is like broadcast but drops the event instead of waiting
+// (for high-rate, disposable events such as mic levels).
+func (s *Server) tryBroadcast(v any) {
+	c := s.current()
+	if c == nil {
+		return
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	select {
+	case c.out <- outMsg{typ: websocket.MessageText, data: b}:
+	default:
 	}
 }
 
