@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f2a30"/>
+      <stop offset="1" stop-color="#11181c"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="12" width="112" height="104" rx="16" fill="url(#bg)"/>
+  <rect x="8" y="12" width="112" height="104" rx="16" fill="none" stroke="#2a9d8f" stroke-width="3"/>
+  <!-- split divider -->
+  <line x1="66" y1="22" x2="66" y2="106" stroke="#2a9d8f" stroke-opacity="0.45" stroke-width="2"/>
+  <!-- prompt -->
+  <path d="M22 44 l12 10 -12 10" fill="none" stroke="#7ee0d3" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="40" y1="66" x2="56" y2="66" stroke="#7ee0d3" stroke-width="6" stroke-linecap="round"/>
+  <!-- voice waveform -->
+  <g stroke="#f4a261" stroke-width="6" stroke-linecap="round">
+    <line x1="78" y1="58" x2="78" y2="70"/>
+    <line x1="89" y1="46" x2="89" y2="82"/>
+    <line x1="100" y1="38" x2="100" y2="90"/>
+    <line x1="111" y1="52" x2="111" y2="76"/>
+  </g>
+</svg>

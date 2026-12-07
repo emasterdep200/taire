@@ -7,7 +7,7 @@ BUNDLE := app/build/linux/x64/release/bundle
 CCSHIM := $(CURDIR)/app/build/.ccshim
 FLUTTER_ENV := $(if $(shell command -v clang++ 2>/dev/null),,PATH=$(CCSHIM):$$PATH)
 
-.PHONY: backend test run release clean ccshim stt tts
+.PHONY: backend test run release clean ccshim stt tts desktop
 
 backend:            ## build the daemon into backend/bin (found automatically by the app in dev)
 	cd backend && go build -o bin/termexd$(EXE) ./cmd/termexd
@@ -37,6 +37,9 @@ run: backend ccshim ## run the desktop app
 release: backend ccshim ## release bundle with termexd beside the executable
 	cd app && $(FLUTTER_ENV) flutter build linux --release
 	cp backend/bin/termexd $(BUNDLE)/
+
+desktop: release    ## add Taire to the application menu (scripts/install-desktop.sh --uninstall to remove)
+	./scripts/install-desktop.sh
 
 clean:
 	rm -rf backend/bin
