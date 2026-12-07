@@ -1,0 +1,151 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/emasterdep200/taire/backend/internal/history"
+	"github.com/emasterdep200/taire/backend/internal/pty"
+)
+
+var errNoHistory = errors.New("history is disabled")
+
+type request struct {
+	ID     int64  `json:"id"`
+	Op     string `json:"op"`
+	PaneID uint32 `json:"paneId"`
+	Cols   int    `json:"cols"`
+	Rows   int    `json:"rows"`
+	Cwd    string `json:"cwd"`
+	Text   string `json:"text"`
+
+	WorkspaceID int64                     `json:"workspaceId"`
+	Kind        string                    `json:"kind"`
+	Query       *history.Query            `json:"query"`
+	Workspaces  []history.WorkspaceRecord `json:"workspaces"`
+	ActiveIndex int                       `json:"activeIndex"`
+}
+
+func (s *Server) handle(req request) map[string]any {
+	resp := map[string]any{"id": req.ID}
+	var err error
+	switch req.Op {
+	case "ping":
+	case "spawn":
+		var id uint32
+		id, err = s.ptys.Spawn(pty.Options{Cols: req.Cols, Rows: req.Rows, Cwd: req.Cwd})
+		if err == nil && s.rec != nil {
+			if _, herr := s.rec.Register(id, req.WorkspaceID, req.Cwd); herr != nil {
+				resp["warning"] = "history: " + herr.Error()
+			}
+		}
+		resp["paneId"] = id
+	case "resize":
+		err = s.ptys.Resize(req.PaneID, req.Cols, req.Rows)
+	case "input":
+		err = s.ptys.Write(req.PaneID, []byte(req.Text))
+	case "close":
+		err = s.ptys.Close(req.PaneID)
+	case "list":
+		resp["panes"] = s.ptys.IDs()
+
+	case "log":
+		// Records what the user sent (composer text, dictation) without touching the PTY.
+		if s.rec == nil {
+			err = errNoHistory
+		} else if !s.rec.Log(req.PaneID, req.Kind, req.Text) {
+			err = errors.New("log: unknown pane, invalid kind or queue full")
+		}
+	case "pane.meta":
+		if s.rec == nil {
+			err = errNoHistory
+		} else if m, ok := s.rec.Meta(req.PaneID); ok {
+			resp["meta"] = m
+		} else {
+			err = pty.ErrNotFound
+		}
+	case "history.search":
+		if s.store == nil {
+			err = errNoHistory
+			break
+		}
+		q := history.Query{}
+		if req.Query != nil {
+			q = *req.Query
+		}
+		s.rec.FlushAll() // include output from the last second
+		s.store.Flush()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var rows []history.Row
+		rows, err = s.store.Search(ctx, q)
+		cancel()
+		resp["rows"] = rows
+	case "workspaces.save":
+		if s.store == nil {
+			err = errNoHistory
+			break
+		}
+		for i := range req.Workspaces {
+			req.Workspaces[i].Layout = s.annotateLayout(req.Workspaces[i].Layout)
+		}
+		err = s.store.SaveWorkspaces(req.Workspaces, req.ActiveIndex)
+	case "workspaces.load":
+		if s.store == nil {
+			err = errNoHistory
+			break
+		}
+		var ws []history.WorkspaceRecord
+		var active int
+		ws, active, err = s.store.LoadWorkspaces()
+		resp["workspaces"] = ws
+		resp["activeIndex"] = active
+	default:
+		err = errors.New("unknown op: " + req.Op)
+	}
+	if err != nil {
+		resp["error"] = err.Error()
+	} else {
+		resp["ok"] = true
+	}
+	return resp
+}
+
+// annotateLayout adds each pane leaf's current cwd and title so a later session
+// can reopen shells where they were. Unknown shapes are stored untouched.
+func (s *Server) annotateLayout(raw json.RawMessage) json.RawMessage {
+	var node any
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return raw
+	}
+	var walk func(n any)
+	walk = func(n any) {
+		m, ok := n.(map[string]any)
+		if !ok {
+			return
+		}
+		switch m["type"] {
+		case "pane":
+			if id, ok := m["paneId"].(float64); ok {
+				if meta, ok := s.rec.Meta(uint32(id)); ok {
+					if meta.Cwd != "" {
+						m["cwd"] = meta.Cwd
+					}
+					if meta.Title != "" {
+						m["title"] = meta.Title
+					}
+				}
+			}
+		case "split":
+			walk(m["a"])
+			walk(m["b"])
+		}
+	}
+	walk(node)
+	out, err := json.Marshal(node)
+	if err != nil {
+		return raw
+	}
+	return out
+}

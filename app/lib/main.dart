@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+
+import 'shortcuts.dart';
+import 'state/app_state.dart';
+import 'widgets/floating_composer.dart';
+import 'widgets/history_drawer.dart';
+import 'widgets/split_view.dart';
+import 'widgets/workspace_bar.dart';
+
+void main() => runApp(const TermExApp());
+
+class TermExApp extends StatelessWidget {
+  const TermExApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'terminal-ex',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal, brightness: Brightness.dark),
+        useMaterial3: true,
+      ),
+      home: const HomePage(),
+    );
+  }
+}
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  final state = AppState();
+
+  @override
+  void initState() {
+    super.initState();
+    state.init();
+  }
+
+  @override
+  void dispose() {
+    state.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          if (state.fatalError != null) return _ErrorView(message: state.fatalError!);
+          if (state.workspaces.isEmpty) return const Center(child: CircularProgressIndicator());
+
+          // Root Focus catches global shortcuts when nothing more specific has focus.
+          return Focus(
+            autofocus: true,
+            onKeyEvent: (_, e) => handleGlobalKey(state, e),
+            child: Stack(
+              children: [
+                Column(
+                  children: [
+                    WorkspaceBar(state: state),
+                    Expanded(
+                      child: Padding(
+                        // Reserve room so the floating composer never hides the prompt.
+                        padding: EdgeInsets.only(bottom: state.composerVisible ? 84 : 0),
+                        child: IndexedStack(
+                          // Inactive workspaces stay mounted: their PTYs and scrollback live on.
+                          index: state.activeIndex,
+                          sizing: StackFit.expand,
+                          children: [
+                            for (final ws in state.workspaces)
+                              KeyedSubtree(
+                                key: ValueKey(ws.id),
+                                child: ws.root == null
+                                    ? const SizedBox.shrink()
+                                    : SplitView(state: state, workspace: ws, node: ws.root!),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (state.historyOpen)
+                  Positioned(
+                    top: 34,
+                    right: 0,
+                    bottom: 0,
+                    width: 460,
+                    child: HistoryDrawer(state: state),
+                  ),
+                if (state.composerVisible)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 10,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 900),
+                        child: FloatingComposer(state: state),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.message});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, size: 40, color: Theme.of(context).colorScheme.error),
+              const SizedBox(height: 12),
+              SelectableText(message, textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+      );
+}

@@ -1,0 +1,160 @@
+//go:build !windows
+
+package server
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/emasterdep200/taire/backend/internal/history"
+	"github.com/emasterdep200/taire/backend/internal/pty"
+)
+
+type testClient struct {
+	t   *testing.T
+	ws  *websocket.Conn
+	ctx context.Context
+	out map[uint32]*strings.Builder
+}
+
+func dial(t *testing.T, url string) *testClient {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	ws, _, err := websocket.Dial(ctx, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ws.CloseNow() })
+	return &testClient{t: t, ws: ws, ctx: ctx, out: map[uint32]*strings.Builder{}}
+}
+
+// next reads frames, buffering binary output, until a JSON frame matches pred.
+// With a nil pred it returns after the first binary frame.
+func (c *testClient) next(pred func(map[string]any) bool) map[string]any {
+	c.t.Helper()
+	for {
+		typ, data, err := c.ws.Read(c.ctx)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		if typ == websocket.MessageBinary {
+			id := binary.BigEndian.Uint32(data)
+			if c.out[id] == nil {
+				c.out[id] = &strings.Builder{}
+			}
+			c.out[id].Write(data[4:])
+			if pred == nil {
+				return nil
+			}
+			continue
+		}
+		var m map[string]any
+		json.Unmarshal(data, &m)
+		if pred != nil && pred(m) {
+			return m
+		}
+	}
+}
+
+func (c *testClient) call(req map[string]any) map[string]any {
+	c.t.Helper()
+	b, _ := json.Marshal(req)
+	if err := c.ws.Write(c.ctx, websocket.MessageText, b); err != nil {
+		c.t.Fatal(err)
+	}
+	id := req["id"].(int)
+	m := c.next(func(m map[string]any) bool { v, ok := m["id"].(float64); return ok && int(v) == id })
+	if e, ok := m["error"]; ok {
+		c.t.Fatalf("%v: %v", req["op"], e)
+	}
+	return m
+}
+
+func (c *testClient) waitOutput(id uint32, s string) {
+	c.t.Helper()
+	for c.out[id] == nil || !strings.Contains(c.out[id].String(), s) {
+		c.next(nil)
+	}
+}
+
+func shManager(o pty.OutputFunc, e pty.ExitFunc) *pty.Manager { return pty.NewManager(o, e) }
+
+func TestRejectsBadToken(t *testing.T) {
+	ts := httptest.NewServer(New("secret", shManager, nil).Handler())
+	defer ts.Close()
+	resp, err := http.Get(ts.URL + "/ws?token=nope")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+}
+
+func TestEndToEnd(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	store, err := history.Open(filepath.Join(t.TempDir(), "h.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s := New("secret", shManager, store)
+	defer s.Shutdown()
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+
+	c := dial(t, "ws"+strings.TrimPrefix(ts.URL, "http")+"/ws?token=secret")
+	c.next(func(m map[string]any) bool { return m["ev"] == "hello" })
+
+	r := c.call(map[string]any{"id": 1, "op": "spawn", "cols": 90, "rows": 20, "workspaceId": 4, "cwd": "/tmp"})
+	pane := uint32(r["paneId"].(float64))
+
+	// Keyboard input over a binary frame.
+	frame := binary.BigEndian.AppendUint32(nil, pane)
+	frame = append(frame, "echo bin-$((20+22))\n"...)
+	c.ws.Write(c.ctx, websocket.MessageBinary, frame)
+	c.waitOutput(pane, "bin-42")
+
+	// Composer input over RPC.
+	c.call(map[string]any{"id": 2, "op": "input", "paneId": pane, "text": "echo rpc-ok\n"})
+	c.waitOutput(pane, "rpc-ok")
+
+	c.call(map[string]any{"id": 10, "op": "log", "paneId": pane, "kind": "user_text", "text": "echo rpc-ok"})
+	c.ws.Write(c.ctx, websocket.MessageBinary, append(binary.BigEndian.AppendUint32(nil, pane), "cd /usr\n"...))
+	time.Sleep(300 * time.Millisecond)
+
+	// Layout is annotated with the shell's cwd (from OSC 7, bash only) and survives a reload.
+	layout := map[string]any{"type": "pane", "paneId": pane}
+	c.call(map[string]any{"id": 11, "op": "workspaces.save", "activeIndex": 0,
+		"workspaces": []any{map[string]any{"id": 4, "name": "Dev", "layout": layout}}})
+	loaded := c.call(map[string]any{"id": 12, "op": "workspaces.load"})
+	ws := loaded["workspaces"].([]any)[0].(map[string]any)
+	if ws["name"] != "Dev" || ws["layout"].(map[string]any)["type"] != "pane" {
+		t.Fatalf("loaded %v", loaded)
+	}
+
+	res := c.call(map[string]any{"id": 13, "op": "history.search", "query": map[string]any{"text": "rpc-ok"}})
+	rows := res["rows"].([]any)
+	kinds := map[string]bool{}
+	for _, r := range rows {
+		kinds[r.(map[string]any)["kind"].(string)] = true
+	}
+	if !kinds["user_text"] || !kinds["terminal_out"] {
+		t.Fatalf("search rows: %v", rows)
+	}
+
+	c.call(map[string]any{"id": 3, "op": "input", "paneId": pane, "text": "exit 0\n"})
+	ev := c.next(func(m map[string]any) bool { return m["ev"] == "exited" })
+	if uint32(ev["paneId"].(float64)) != pane {
+		t.Fatalf("exited event for wrong pane: %v", ev)
+	}
+}

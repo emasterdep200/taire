@@ -1,0 +1,131 @@
+//go:build !windows
+
+package pty
+
+import (
+	"bytes"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type recorder struct {
+	mu    sync.Mutex
+	out   map[uint32]*bytes.Buffer
+	exits chan [2]int
+}
+
+func newRecorder() *recorder {
+	return &recorder{out: map[uint32]*bytes.Buffer{}, exits: make(chan [2]int, 8)}
+}
+
+func (r *recorder) output(id uint32, data []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, ok := r.out[id]
+	if !ok {
+		b = &bytes.Buffer{}
+		r.out[id] = b
+	}
+	b.Write(data)
+}
+
+func (r *recorder) exit(id uint32, code int) { r.exits <- [2]int{int(id), code} }
+
+func (r *recorder) waitFor(t *testing.T, id uint32, s string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		got := ""
+		if b, ok := r.out[id]; ok {
+			got = b.String()
+		}
+		r.mu.Unlock()
+		if strings.Contains(got, s) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("pane %d: timed out waiting for %q", id, s)
+}
+
+func shOpts() Options { return Options{Shell: "/bin/sh", Cols: 100, Rows: 30} }
+
+func TestSpawnWriteAndExit(t *testing.T) {
+	r := newRecorder()
+	m := NewManager(r.output, r.exit)
+
+	id, err := m.Spawn(shOpts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Write(id, []byte("echo hola-$TERMEX_PANE_ID\n")); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor(t, id, "hola-1")
+
+	if err := m.Write(id, []byte("exit 3\n")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case e := <-r.exits:
+		if e[0] != int(id) || e[1] != 3 {
+			t.Fatalf("exit = %v, want [%d 3]", e, id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no exit event")
+	}
+	if len(m.IDs()) != 0 {
+		t.Fatalf("pane still registered: %v", m.IDs())
+	}
+}
+
+func TestResize(t *testing.T) {
+	r := newRecorder()
+	m := NewManager(r.output, r.exit)
+	id, err := m.Spawn(shOpts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.CloseAll()
+
+	if err := m.Resize(id, 123, 45); err != nil {
+		t.Fatal(err)
+	}
+	m.Write(id, []byte("stty size\n"))
+	r.waitFor(t, id, "45 123")
+}
+
+func TestPanesAreIsolated(t *testing.T) {
+	r := newRecorder()
+	m := NewManager(r.output, r.exit)
+	a, _ := m.Spawn(shOpts())
+	b, _ := m.Spawn(shOpts())
+	defer m.CloseAll()
+
+	m.Write(a, []byte("X=solo-a; echo val=$X\n"))
+	r.waitFor(t, a, "val=solo-a")
+	m.Write(b, []byte("echo val=[$X]\n"))
+	r.waitFor(t, b, "val=[]")
+}
+
+func TestCloseKillsChildren(t *testing.T) {
+	r := newRecorder()
+	m := NewManager(r.output, r.exit)
+	id, _ := m.Spawn(shOpts())
+	m.Write(id, []byte("sleep 1000 & echo started\n"))
+	r.waitFor(t, id, "started")
+
+	start := time.Now()
+	if err := m.Close(id); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatalf("close took %v", time.Since(start))
+	}
+	if err := m.Write(id, []byte("x")); err != ErrNotFound {
+		t.Fatalf("write after close: %v", err)
+	}
+}
