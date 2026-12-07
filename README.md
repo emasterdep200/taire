@@ -134,6 +134,10 @@ Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 | `Ctrl+Shift+X` o `Esc Esc` | Detener la lectura |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copiar / pegar |
 
+Al soltar una selección (arrastrar o doble clic) aparece una barra con **Copiar** y
+**Leer en voz alta**; el clic derecho abre un menú con copiar, pegar, leer en voz alta
+y seleccionar todo.
+
 En el composer: `Enter` envía al panel activo, `Shift+Enter` inserta salto de línea.
 
 ## Arquitectura

@@ -56,6 +56,7 @@ ifeq ($(UNAME),Darwin)
 else
 	cp backend/bin/termexd $(BUNDLE)/
 endif
+	@test -x $(BUNDLE)/termexd || { echo "termexd missing from bundle" >&2; exit 1; }
 
 desktop: release    ## add Taire to the app menu / ~/Applications (scripts/install-desktop.sh --uninstall to remove)
 	./scripts/install-desktop.sh

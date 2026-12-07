@@ -62,6 +62,10 @@ class PaneSession {
   final Terminal terminal;
   final focusNode = FocusNode();
 
+  /// Owns the selection. Kept here, not in the view: a TerminalView without a
+  /// controller makes a new one on every rebuild, which drops the selection.
+  final controller = TerminalController();
+
   /// Last working directory reported by the shell (OSC 7), if any.
   String? cwd;
 
@@ -93,6 +97,7 @@ class PaneSession {
     reader.stop();
     _decoder.close();
     focusNode.dispose();
+    controller.dispose();
     title.dispose();
     name.dispose();
   }

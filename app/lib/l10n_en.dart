@@ -162,6 +162,12 @@ const enStrings = <String, String>{
       'Read',
   'Copiar':
       'Copy',
+  'Pegar':
+      'Paste',
+  'Leer en voz alta':
+      'Read aloud',
+  'Seleccionar todo':
+      'Select all',
   'Copiado':
       'Copied',
   'Llevar al composer':

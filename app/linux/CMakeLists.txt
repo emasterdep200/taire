@@ -126,3 +126,16 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# Bundle the Go daemon beside the executable (where DaemonService looks first),
+# so any `flutter build linux` — not only `make release` — yields a working
+# bundle. Checked at install time: run `make backend` before building.
+set(TERMEXD_BINARY "${CMAKE_CURRENT_SOURCE_DIR}/../../backend/bin/termexd")
+install(CODE "
+  if(EXISTS \"${TERMEXD_BINARY}\")
+    file(INSTALL \"${TERMEXD_BINARY}\" DESTINATION \"${CMAKE_INSTALL_PREFIX}\"
+      FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+  else()
+    message(WARNING \"termexd not found at ${TERMEXD_BINARY}: run 'make backend'\")
+  endif()
+  " COMPONENT Runtime)
