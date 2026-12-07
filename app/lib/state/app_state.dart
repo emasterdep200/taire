@@ -11,16 +11,22 @@ import '../models/layout.dart';
 import '../models/library.dart';
 import '../models/voice.dart';
 import '../services/daemon.dart';
+import '../services/csi_sanitizer.dart';
 import '../services/tts_reader.dart';
 import '../theme/themes.dart';
+import '../services/wheel_mouse_handler.dart';
 
 const kScrollbackLines = 10000;
 
 class _TerminalSink implements Sink<String> {
   _TerminalSink(this.terminal);
   final Terminal terminal;
+  final _sanitizer = CsiSanitizer();
   @override
-  void add(String data) => terminal.write(data);
+  void add(String data) {
+    final clean = _sanitizer.process(data);
+    if (clean.isNotEmpty) terminal.write(clean);
+  }
   @override
   void close() {}
 }
@@ -36,6 +42,7 @@ class PaneSession {
       if (w > 0 && h > 0) daemon.resize(id, w, h).catchError((_) {});
     };
     terminal.onTitleChange = (t) => title.value = t;
+    terminal.mouseHandler = WheelMouseHandler(pointerCell: _pointerCell);
     reader = TtsReader(terminal, (text) => daemon.ttsEnqueue(id, text).catchError((_) {}));
   }
 
@@ -60,6 +67,20 @@ class PaneSession {
 
   /// Keeps the TerminalView's state when the pane moves within the split tree.
   final viewKey = GlobalKey();
+
+  /// The TerminalView itself, to map pointer positions to terminal cells.
+  final terminalKey = GlobalKey<TerminalViewState>();
+
+  /// Last pointer position over this pane, in global coordinates.
+  Offset? pointerGlobal;
+
+  CellOffset? _pointerCell() {
+    final p = pointerGlobal;
+    final view = terminalKey.currentState;
+    if (p == null || view == null || !view.mounted) return null;
+    final render = view.renderTerminal;
+    return render.getCellOffset(render.globalToLocal(p));
+  }
   late final ValueNotifier<String> title = ValueNotifier('Pane $id');
 
   /// Name given by the user; shown instead of [title] when set.

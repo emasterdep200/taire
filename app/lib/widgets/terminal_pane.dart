@@ -51,16 +51,24 @@ class TerminalPane extends StatelessWidget {
           children: [
             _Header(state: state, session: session, active: active),
             Expanded(
-              child: TerminalView(
-                session.terminal,
-                focusNode: session.focusNode,
-                textStyle: _termStyle,
-                theme: Theme.of(context).extension<TerminalColors>()?.theme ??
-                    TerminalThemes.defaultTheme,
-                padding: const EdgeInsets.all(4),
-                shortcuts: terminalShortcuts,
-                hardwareKeyboardOnly: true,
-                onKeyEvent: (_, e) => handleGlobalKey(state, e),
+              // Tracks the pointer so wheel events reach full-screen apps at the right cell.
+              child: Listener(
+                onPointerHover: (e) => session.pointerGlobal = e.position,
+                onPointerMove: (e) => session.pointerGlobal = e.position,
+                onPointerSignal: (e) => session.pointerGlobal = e.position,
+                onPointerPanZoomStart: (e) => session.pointerGlobal = e.position,
+                child: TerminalView(
+                  session.terminal,
+                  key: session.terminalKey,
+                  focusNode: session.focusNode,
+                  textStyle: _termStyle,
+                  theme: Theme.of(context).extension<TerminalColors>()?.theme ??
+                      TerminalThemes.defaultTheme,
+                  padding: const EdgeInsets.all(4),
+                  shortcuts: terminalShortcuts,
+                  hardwareKeyboardOnly: true,
+                  onKeyEvent: (_, e) => handleGlobalKey(state, e),
+                ),
               ),
             ),
           ],
