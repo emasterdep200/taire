@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -250,5 +251,19 @@ func buildEnv(id uint32, extra []string) []string {
 		"COLORTERM=truecolor",
 		fmt.Sprintf("TERMEX_PANE_ID=%d", id),
 	)
+	// Apps launched from Finder/Dock get no locale from launchd; without one,
+	// zsh and most tools mangle UTF-8 (accents, emoji). Terminal.app sets it too.
+	if runtime.GOOS == "darwin" && !hasLocale(env) {
+		env = append(env, "LANG=en_US.UTF-8")
+	}
 	return append(env, extra...)
+}
+
+func hasLocale(env []string) bool {
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "LANG=") || strings.HasPrefix(kv, "LC_ALL=") || strings.HasPrefix(kv, "LC_CTYPE=") {
+			return true
+		}
+	}
+	return false
 }

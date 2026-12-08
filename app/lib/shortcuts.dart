@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -6,11 +7,17 @@ import 'models/voice.dart';
 import 'state/app_state.dart';
 
 /// Terminal-local shortcuts: keep Ctrl+A/Ctrl+V for the shell.
+/// On macOS Cmd+C / Cmd+V also copy and paste, as in Terminal.app.
 final terminalShortcuts = <ShortcutActivator, Intent>{
   const SingleActivator(LogicalKeyboardKey.keyC, control: true, shift: true):
       CopySelectionTextIntent.copy,
   const SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true):
       const PasteTextIntent(SelectionChangedCause.keyboard),
+  if (defaultTargetPlatform == TargetPlatform.macOS) ...{
+    const SingleActivator(LogicalKeyboardKey.keyC, meta: true): CopySelectionTextIntent.copy,
+    const SingleActivator(LogicalKeyboardKey.keyV, meta: true):
+        const PasteTextIntent(SelectionChangedCause.keyboard),
+  },
 };
 
 /// App-wide shortcuts. Wired into every focusable surface (terminals, composer,

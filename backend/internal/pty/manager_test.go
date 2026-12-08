@@ -4,6 +4,9 @@ package pty
 
 import (
 	"bytes"
+	"os"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -127,5 +130,23 @@ func TestCloseKillsChildren(t *testing.T) {
 	}
 	if err := m.Write(id, []byte("x")); err != ErrNotFound {
 		t.Fatalf("write after close: %v", err)
+	}
+}
+
+func TestBuildEnvLocaleOnDarwin(t *testing.T) {
+	t.Setenv("LANG", "")
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_CTYPE", "")
+	for _, k := range []string{"LANG", "LC_ALL", "LC_CTYPE"} {
+		os.Unsetenv(k)
+	}
+	env := buildEnv(1, nil)
+	if got := hasLocale(env); got != (runtime.GOOS == "darwin") {
+		t.Fatalf("hasLocale = %v on %s; env %v", got, runtime.GOOS, env)
+	}
+
+	t.Setenv("LANG", "es_MX.UTF-8")
+	if env := buildEnv(1, nil); slices.Contains(env, "LANG=en_US.UTF-8") {
+		t.Fatal("overrode the user's LANG")
 	}
 }

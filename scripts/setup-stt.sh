@@ -33,7 +33,7 @@ case "${GPU:-}" in
   cuda)   flags+=(-DGGML_CUDA=ON) ;;
 esac
 cmake -S "$SRC" -B "$SRC/build" "${flags[@]}"
-cmake --build "$SRC/build" -j"$(nproc 2>/dev/null || echo 4)" --target whisper-server
+cmake --build "$SRC/build" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" --target whisper-server
 install -m 755 "$SRC/build/bin/whisper-server" "$BIN_DIR/whisper-server"
 
 model_file="$MODEL_DIR/ggml-$MODEL.bin"

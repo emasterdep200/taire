@@ -1,7 +1,28 @@
 #!/usr/bin/env bash
 # Adds Taire to the desktop's application menu (per user, no sudo).
 # Run `make release` first; `--uninstall` removes the launcher.
+# macOS: copies Taire.app into ~/Applications (Launchpad, Spotlight, Dock).
 set -euo pipefail
+
+if [[ "$(uname -s)" == Darwin ]]; then
+  ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+  SRC="$ROOT/app/build/macos/Build/Products/Release/Taire.app"
+  DEST="$HOME/Applications/Taire.app"
+  if [[ "${1:-}" == "--uninstall" ]]; then
+    rm -rf "$DEST"
+    echo "removed $DEST"
+    exit 0
+  fi
+  if [[ ! -x "$SRC/Contents/MacOS/termexd" ]]; then
+    echo "release bundle not found: run 'make release' first" >&2
+    exit 1
+  fi
+  mkdir -p "$HOME/Applications"
+  rm -rf "$DEST"
+  ditto "$SRC" "$DEST"
+  echo "installed: $DEST (open it from Spotlight or Launchpad)"
+  exit 0
+fi
 
 APP_ID="dev.termex.terminal_ex" # must match APPLICATION_ID in app/linux/CMakeLists.txt
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

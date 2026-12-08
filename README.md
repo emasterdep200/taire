@@ -1,15 +1,16 @@
 # taire
 
-Terminal multiplexora de escritorio (Linux y Windows) con splits, workspaces, historial buscable y voz 100% offline.
+Terminal multiplexora de escritorio (Linux, macOS y Windows) con splits, workspaces, historial buscable y voz 100% offline.
 
 - **UI:** Flutter desktop + [`xterm`](https://pub.dev/packages/xterm) (`app/`)
-- **Backend:** daemon Go `termexd` (`backend/`): PTYs aislados (Unix PTY / Windows ConPTY), WebSocket local, historial SQLite
+- **Backend:** daemon Go `termexd` (`backend/`): PTYs aislados (Unix PTY en Linux/macOS / Windows ConPTY), WebSocket local, historial SQLite
 - **Voz offline:** dictado con whisper.cpp y lectura en voz alta con Piper
 
 ## Requisitos
 
 - Go ≥ 1.22, Flutter ≥ 3.38
 - Linux: `gtk3-devel`, `cmake`, `ninja`, y `clang` (si falta, el Makefile compila con `gcc`)
+- macOS: Xcode (con las Command Line Tools); para `make stt` también `brew install cmake`
 - Windows: Visual Studio con C++
 
 ## Uso
@@ -17,7 +18,9 @@ Terminal multiplexora de escritorio (Linux y Windows) con splits, workspaces, hi
 ```sh
 make run       # compila termexd y abre la app
 make test      # tests de Go y Flutter
-make release   # bundle en app/build/linux/x64/release/bundle (con termexd al lado)
+make release   # Linux: app/build/linux/x64/release/bundle · macOS: app/build/macos/Build/Products/Release/Taire.app
+               #   (termexd va al lado del ejecutable; en macOS dentro de Taire.app/Contents/MacOS)
+make desktop   # Linux: lanzador en el menú · macOS: copia Taire.app a ~/Applications
 make stt       # compila whisper-server y descarga el modelo (una vez, ~190 MB)
 make tts       # descarga Piper y voces es_ES, es_MX, en_US (una vez, ~210 MB)
 ```
@@ -25,7 +28,7 @@ make tts       # descarga Piper y voces es_ES, es_MX, en_US (una vez, ~210 MB)
 ### Dictado (STT offline)
 
 `make stt` instala `whisper-server` y `ggml-small-q5_1.bin` en `~/.local/share/terminal-ex/whisper/`
-(en PCs lentos: `MODEL=base-q5_1 make stt`; con GPU: `GPU=vulkan` o `GPU=cuda`).
+(en PCs lentos: `MODEL=base-q5_1 make stt`; con GPU: `GPU=vulkan` o `GPU=cuda`; en macOS usa Metal sin opciones).
 
 - `Ctrl+Space`: **mantener** para hablar y soltar para transcribir; **tocar** para empezar y terminar. `Esc` cancela.
 - En el composer: chip de idioma (ES / EN / Auto) y modo **Borrador** (el texto queda para revisar) o **Auto-enviar**.
@@ -48,7 +51,8 @@ make tts       # descarga Piper y voces es_ES, es_MX, en_US (una vez, ~210 MB)
 
 ### Ajustes
 
-Opcionales, en `~/.config/terminal-ex/config.json`:
+Opcionales, en `~/.config/terminal-ex/config.json`
+(macOS: `~/Library/Application Support/terminal-ex/config.json`):
 
 ```json
 {
@@ -92,4 +96,15 @@ Flutter app ──spawn──▶ termexd (Go)
 ```
 
 El daemon termina cuando la app cierra su stdin, matando todos los shells.
-Historial: `~/.local/share/terminal-ex/history.db` (Windows: `%LOCALAPPDATA%\terminal-ex`).
+Historial: `~/.local/share/terminal-ex/history.db` (también en macOS; Windows: `%LOCALAPPDATA%\terminal-ex`).
+
+### macOS
+
+- La app no usa App Sandbox (una terminal necesita acceso completo al disco y lanzar cualquier shell).
+  Se firma ad-hoc al compilar: sirve en tu Mac; para distribuirla a otros hay que firmarla con un
+  Developer ID y notarizarla.
+- Shell: `$SHELL` como login shell (zsh por defecto). Si macOS no pasa locale, se usa `LANG=en_US.UTF-8`.
+- El primer dictado pide permiso de micrófono para **Taire** (Ajustes del Sistema › Privacidad › Micrófono).
+- Los atajos son los mismos (`Ctrl`, no `Cmd`), salvo que `Cmd+C` / `Cmd+V` también copian y pegan.
+  `Ctrl+Space` es por defecto «Seleccionar fuente de entrada anterior» en macOS: si tienes varias
+  fuentes de entrada, desactívalo en Ajustes › Teclado › Funciones rápidas › Fuentes de entrada.

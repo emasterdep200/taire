@@ -4,6 +4,7 @@ package pty
 
 import (
 	"os"
+	"runtime"
 	"syscall"
 
 	gopty "github.com/aymanbagabas/go-pty"
@@ -12,6 +13,9 @@ import (
 func defaultShell() (string, []string) {
 	if sh := os.Getenv("SHELL"); sh != "" {
 		return sh, []string{"-l"}
+	}
+	if runtime.GOOS == "darwin" {
+		return "/bin/zsh", []string{"-l"} // macOS default shell since Catalina
 	}
 	return "/bin/sh", []string{"-l"}
 }

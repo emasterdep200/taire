@@ -32,21 +32,28 @@ class DaemonClient {
   int _nextId = 0;
   final _pending = <int, Completer<Map<String, dynamic>>>{};
 
-  /// Locates the daemon binary: $TERMEXD_PATH, next to the app executable,
-  /// or `backend/bin/termexd` in a parent of the working directory (development).
+  /// Locates the daemon binary: $TERMEXD_PATH, next to the app executable
+  /// (macOS: `Taire.app/Contents/MacOS`), or `backend/bin/termexd` in a parent
+  /// of the working directory or of the executable (development).
   static String? findBinary() {
     final exe = Platform.isWindows ? 'termexd.exe' : 'termexd';
     final env = Platform.environment['TERMEXD_PATH'];
     if (env != null && File(env).existsSync()) return env;
 
-    final besideApp = p.join(p.dirname(Platform.resolvedExecutable), exe);
+    final exeDir = p.dirname(Platform.resolvedExecutable);
+    final besideApp = p.join(exeDir, exe);
     if (File(besideApp).existsSync()) return besideApp;
 
-    var dir = Directory.current.absolute;
-    for (var i = 0; i < 5; i++) {
-      final dev = p.join(dir.path, 'backend', 'bin', exe);
-      if (File(dev).existsSync()) return dev;
-      dir = dir.parent;
+    // A macOS app launched from Finder or `flutter run` has cwd "/", so also
+    // walk up from the executable (app/build/macos/Build/Products/Debug/…).
+    for (final start in [Directory.current.absolute, Directory(exeDir)]) {
+      var dir = start;
+      for (var i = 0; i < 10; i++) {
+        final dev = p.join(dir.path, 'backend', 'bin', exe);
+        if (File(dev).existsSync()) return dev;
+        if (dir.parent.path == dir.path) break;
+        dir = dir.parent;
+      }
     }
     return null;
   }
