@@ -226,6 +226,16 @@ func (m *Manager) CloseAll() {
 	wg.Wait()
 }
 
+// Cwd returns the current working directory of pane id's shell, or "" when
+// the platform cannot tell (the caller should fall back to OSC 7 reports).
+func (m *Manager) Cwd(id uint32) string {
+	pn, err := m.get(id)
+	if err != nil || pn.cmd.Process == nil {
+		return ""
+	}
+	return processCwd(pn.cmd.Process.Pid)
+}
+
 func resolveCwd(cwd string) string {
 	if cwd != "" {
 		if st, err := os.Stat(cwd); err == nil && st.IsDir() {

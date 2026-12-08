@@ -531,16 +531,18 @@ class AppState extends ChangeNotifier {
 
   // ---- panes & workspaces ----
 
-  Future<PaneSession> _spawn(int workspaceId, {String? cwd}) async {
-    final id = await daemon.spawn(workspaceId: workspaceId, cwd: cwd);
-    final s = PaneSession(id, daemon)..cwd = cwd;
+  /// [fromPane] opens the shell in that pane's folder; the daemon reads it from
+  /// the live process, since many shells never report it (OSC 7).
+  Future<PaneSession> _spawn(int workspaceId, {String? cwd, int? fromPane}) async {
+    final id = await daemon.spawn(workspaceId: workspaceId, cwd: cwd, fromPane: fromPane);
+    final s = PaneSession(id, daemon)..cwd = cwd ?? sessions[fromPane]?.cwd;
     sessions[id] = s;
     return s;
   }
 
   Future<void> newWorkspace() async {
     final wsId = ++_workspaceCounter;
-    final s = await _spawn(wsId, cwd: activeSessionOrNull?.cwd);
+    final s = await _spawn(wsId, fromPane: activeSessionOrNull?.id);
     workspaces.add(Workspace(
       id: wsId,
       name: 'WS $wsId',
@@ -724,7 +726,7 @@ class AppState extends ChangeNotifier {
     final target = ws.activePaneId;
     if (target == null) return;
     // New panes open where the current one is.
-    final s = await _spawn(ws.id, cwd: sessions[target]?.cwd);
+    final s = await _spawn(ws.id, fromPane: target);
     ws.splitPane(target, s.id, axis);
     _changedAndFocus();
   }

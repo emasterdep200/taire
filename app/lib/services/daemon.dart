@@ -126,11 +126,13 @@ class DaemonClient {
     return c.future;
   }
 
-  Future<int> spawn({int cols = 80, int rows = 24, String? cwd, int? workspaceId}) async {
+  /// [fromPane] opens the shell in that pane's current folder (when [cwd] is null).
+  Future<int> spawn({int cols = 80, int rows = 24, String? cwd, int? fromPane, int? workspaceId}) async {
     final r = await call('spawn', {
       'cols': cols,
       'rows': rows,
       'cwd': ?cwd,
+      'fromPane': ?fromPane,
       'workspaceId': ?workspaceId,
     });
     return r['paneId'] as int;

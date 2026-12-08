@@ -5,6 +5,7 @@ package pty
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -165,5 +166,27 @@ func TestBuildEnvDropsHostTerminalVars(t *testing.T) {
 		if !slices.Contains(env, want) {
 			t.Fatalf("missing %q in %v", want, env)
 		}
+	}
+}
+
+func TestCwdFollowsShell(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("process cwd is only read on Linux")
+	}
+	r := newRecorder()
+	m := NewManager(r.output, r.exit)
+	defer m.CloseAll()
+
+	id, err := m.Spawn(shOpts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	if err := m.Write(id, []byte("cd '"+dir+"' && echo listo-$((40+2))\n")); err != nil {
+		t.Fatal(err)
+	}
+	r.waitFor(t, id, "listo-42")
+	if got := m.Cwd(id); got != dir {
+		t.Fatalf("Cwd = %q, want %q", got, dir)
 	}
 }

@@ -16,10 +16,12 @@ type request struct {
 	ID     int64  `json:"id"`
 	Op     string `json:"op"`
 	PaneID uint32 `json:"paneId"`
-	Cols   int    `json:"cols"`
-	Rows   int    `json:"rows"`
-	Cwd    string `json:"cwd"`
-	Text   string `json:"text"`
+	// FromPane, on spawn without Cwd, opens the new shell in that pane's folder.
+	FromPane uint32 `json:"fromPane"`
+	Cols     int    `json:"cols"`
+	Rows     int    `json:"rows"`
+	Cwd      string `json:"cwd"`
+	Text     string `json:"text"`
 
 	WorkspaceID int64                     `json:"workspaceId"`
 	Kind        string                    `json:"kind"`
@@ -42,6 +44,9 @@ func (s *Server) handle(req request) map[string]any {
 	switch req.Op {
 	case "ping":
 	case "spawn":
+		if req.Cwd == "" && req.FromPane != 0 {
+			req.Cwd = s.paneCwd(req.FromPane)
+		}
 		var id uint32
 		id, err = s.ptys.Spawn(pty.Options{Cols: req.Cols, Rows: req.Rows, Cwd: req.Cwd})
 		if err == nil && s.rec != nil {
@@ -171,6 +176,21 @@ func (s *Server) handle(req request) map[string]any {
 	return resp
 }
 
+// paneCwd is the folder pane id's shell is in: read from the process when the
+// platform allows it (bash and others only report OSC 7 inside VTE terminals),
+// otherwise the last OSC 7 report.
+func (s *Server) paneCwd(id uint32) string {
+	if cwd := s.ptys.Cwd(id); cwd != "" {
+		return cwd
+	}
+	if s.rec != nil {
+		if meta, ok := s.rec.Meta(id); ok {
+			return meta.Cwd
+		}
+	}
+	return ""
+}
+
 // annotateLayout adds each pane leaf's current cwd and title so a later session
 // can reopen shells where they were. Unknown shapes are stored untouched.
 func (s *Server) annotateLayout(raw json.RawMessage) json.RawMessage {
@@ -187,10 +207,10 @@ func (s *Server) annotateLayout(raw json.RawMessage) json.RawMessage {
 		switch m["type"] {
 		case "pane":
 			if id, ok := m["paneId"].(float64); ok {
+				if cwd := s.paneCwd(uint32(id)); cwd != "" {
+					m["cwd"] = cwd
+				}
 				if meta, ok := s.rec.Meta(uint32(id)); ok {
-					if meta.Cwd != "" {
-						m["cwd"] = meta.Cwd
-					}
 					if meta.Title != "" {
 						m["title"] = meta.Title
 					}
