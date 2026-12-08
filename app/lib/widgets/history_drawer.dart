@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../fonts.dart';
 import '../models/history.dart';
 import '../state/app_state.dart';
 
@@ -326,7 +327,7 @@ class _HistoryTileState extends State<_HistoryTile> {
               r.content,
               maxLines: _expanded ? null : (isInput ? 3 : 6),
               overflow: _expanded ? null : TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFontFallback, fontSize: 12),
             ),
           ],
         ),

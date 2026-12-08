@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
+import '../fonts.dart';
 import '../models/voice.dart';
 import '../shortcuts.dart';
 import '../state/app_state.dart';
+import '../theme/themes.dart';
+import 'inline_name_editor.dart';
 
-const _termStyle = TerminalStyle(
+final _termStyle = TerminalStyle(
   fontSize: 14,
-  fontFamily: 'monospace',
-  fontFamilyFallback: [
-    'JetBrains Mono', 'DejaVu Sans Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Consolas',
-    'Liberation Mono', 'Noto Color Emoji',
-  ],
+  fontFamily: monoFont,
+  fontFamilyFallback: monoFontFallback,
 );
 
 class TerminalPane extends StatelessWidget {
@@ -42,6 +42,8 @@ class TerminalPane extends StatelessWidget {
                 session.terminal,
                 focusNode: session.focusNode,
                 textStyle: _termStyle,
+                theme: Theme.of(context).extension<TerminalColors>()?.theme ??
+                    TerminalThemes.defaultTheme,
                 padding: const EdgeInsets.all(4),
                 shortcuts: terminalShortcuts,
                 hardwareKeyboardOnly: true,
@@ -55,12 +57,65 @@ class TerminalPane extends StatelessWidget {
   }
 }
 
+/// The user's name for the pane (bold) and, beside it, the terminal title.
+class _Title extends StatelessWidget {
+  const _Title({required this.session});
+  final PaneSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([session.name, session.title]),
+      builder: (_, _) {
+        final name = session.name.value;
+        final title = session.title.value;
+        return Text.rich(
+          TextSpan(children: [
+            if (name != null)
+              TextSpan(
+                  text: name,
+                  style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600)),
+            if (name != null) const TextSpan(text: '  ·  '),
+            TextSpan(text: title),
+          ]),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+        );
+      },
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
   const _Header({required this.state, required this.session, required this.active});
 
   final AppState state;
   final PaneSession session;
   final bool active;
+
+  Future<void> _menu(BuildContext context, Offset at) async {
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+      items: [
+        const PopupMenuItem(value: 'rename', child: Text('Renombrar panel')),
+        if (session.name.value != null)
+          const PopupMenuItem(value: 'clear', child: Text('Quitar nombre')),
+        const PopupMenuItem(value: 'close', child: Text('Cerrar panel')),
+      ],
+    );
+    switch (choice) {
+      case 'rename':
+        state.startRenamePane(session.id);
+      case 'clear':
+        state.startRenamePane(session.id);
+        state.finishRenamePane('');
+      case 'close':
+        state.daemon.close(session.id).catchError((_) {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -76,13 +131,26 @@ class _Header extends StatelessWidget {
               style: TextStyle(fontSize: 11, color: fg, fontWeight: FontWeight.w600)),
           const SizedBox(width: 6),
           Expanded(
-            child: ValueListenableBuilder(
-              valueListenable: session.title,
-              builder: (_, t, _) => Text(t,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
-            ),
+            child: state.renamingPane == session.id
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: InlineNameEditor(
+                      initial: session.name.value ?? '',
+                      hint: session.title.value,
+                      width: 200,
+                      onDone: state.finishRenamePane,
+                    ),
+                  )
+                : GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTap: () => state.startRenamePane(session.id),
+                    onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+                    child: Tooltip(
+                      message: 'Doble clic o Ctrl+Shift+L para renombrar el panel',
+                      waitDuration: const Duration(milliseconds: 800),
+                      child: _Title(session: session),
+                    ),
+                  ),
           ),
           if (state.ttsOn) ...[
             Tooltip(

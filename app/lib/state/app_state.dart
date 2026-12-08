@@ -7,9 +7,11 @@ import 'package:xterm/xterm.dart';
 
 import '../models/history.dart';
 import '../models/layout.dart';
+import '../models/library.dart';
 import '../models/voice.dart';
 import '../services/daemon.dart';
 import '../services/tts_reader.dart';
+import '../theme/themes.dart';
 
 const kScrollbackLines = 10000;
 
@@ -52,6 +54,9 @@ class PaneSession {
   /// Keeps the TerminalView's state when the pane moves within the split tree.
   final viewKey = GlobalKey();
   late final ValueNotifier<String> title = ValueNotifier('Pane $id');
+
+  /// Name given by the user; shown instead of [title] when set.
+  final name = ValueNotifier<String?>(null);
   late final ByteConversionSink _decoder;
 
   void feed(Uint8List bytes) => _decoder.add(bytes);
@@ -61,6 +66,7 @@ class PaneSession {
     _decoder.close();
     focusNode.dispose();
     title.dispose();
+    name.dispose();
   }
 }
 
@@ -74,6 +80,19 @@ class AppState extends ChangeNotifier {
   String? fatalError;
   bool composerVisible = true;
   bool historyOpen = false;
+
+  /// Workspace whose tab is being renamed inline, if any.
+  int? renamingWorkspace;
+
+  /// Pane whose header is being renamed inline, if any.
+  int? renamingPane;
+
+  /// Name of the global space last saved or opened (the save dialog's default).
+  String? currentSpace;
+
+  /// Bumped to ask the UI to open the library (Ctrl+Shift+O has no context).
+  final libraryRequests = ValueNotifier<int>(0);
+  void requestLibrary() => libraryRequests.value++;
   final composerFocus = FocusNode();
   final composerController = TextEditingController();
   Timer? _saveTimer;
@@ -109,6 +128,7 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     try {
       await daemon.start();
+      await _loadTheme();
       await _loadVoice();
       await _loadTts();
       await _restore();
@@ -134,26 +154,58 @@ class AppState extends ChangeNotifier {
     }
     for (final w in saved) {
       final id = w['id'] as int;
-      final layout = w['layout'];
-      if (layout is! Map<String, dynamic>) continue;
-      try {
-        final root = await _respawn(layout, id);
-        final ws = Workspace(id: id, name: w['name'] as String, root: root);
-        ws.activePaneId = ws.paneIds.firstOrNull;
-        workspaces.add(ws);
-        if (id > _workspaceCounter) _workspaceCounter = id;
-      } catch (e) {
-        debugPrint('restore workspace $id failed: $e');
-      }
+      if (id > _workspaceCounter) _workspaceCounter = id;
+      final ws = await _buildWorkspace(w, id);
+      if (ws != null) workspaces.add(ws);
     }
     activeIndex = workspaces.isEmpty ? 0 : savedActive.clamp(0, workspaces.length - 1);
+    try {
+      currentSpace = (await daemon.prefs())['space.current'];
+    } catch (_) {}
   }
+
+  /// Spawns the shells of a saved `{name, layout}` workspace under [id].
+  Future<Workspace?> _buildWorkspace(Map<String, dynamic> w, int id) async {
+    final layout = w['layout'];
+    if (layout is! Map<String, dynamic>) return null;
+    try {
+      final root = await _respawn(layout, id);
+      final ws = Workspace(id: id, name: (w['name'] as String?) ?? 'WS $id', root: root);
+      ws.activePaneId = ws.paneIds.firstOrNull;
+      return ws;
+    } catch (e) {
+      debugPrint('open workspace $id failed: $e');
+      return null;
+    }
+  }
+
+  /// The layout tree as JSON, with each pane's own settings (the daemon adds
+  /// cwd and terminal title when saving).
+  Map<String, dynamic> _layoutJson(LayoutNode node) => switch (node) {
+        PaneNode(:final paneId) => {
+            ...node.toJson(),
+            'name': ?sessions[paneId]?.name.value,
+            if (sessions[paneId]?.ttsEnabled == false) 'tts': false,
+          },
+        SplitNode(:final axis, :final ratio, :final a, :final b) => {
+            'type': 'split',
+            'axis': axis.name,
+            'ratio': ratio,
+            'a': _layoutJson(a),
+            'b': _layoutJson(b),
+          },
+      };
+
+  Map<String, dynamic> _workspaceJson(Workspace ws) =>
+      {'id': ws.id, 'name': ws.name, 'layout': _layoutJson(ws.root!)};
 
   Future<LayoutNode> _respawn(Map<String, dynamic> j, int workspaceId) async {
     switch (j['type']) {
       case 'pane':
         final s = await _spawn(workspaceId, cwd: j['cwd'] as String?);
         if (j['title'] is String) s.title.value = j['title'] as String;
+        if (j['name'] is String) s.name.value = j['name'] as String;
+        if (j['tts'] == false) s.ttsEnabled = false;
         return PaneNode(s.id);
       case 'split':
         return SplitNode(
@@ -177,13 +229,26 @@ class AppState extends ChangeNotifier {
     _saveTimer?.cancel();
     final data = [
       for (final ws in workspaces)
-        if (ws.root != null) {'id': ws.id, 'name': ws.name, 'layout': ws.root!.toJson()}
+        if (ws.root != null) _workspaceJson(ws)
     ];
     try {
       await daemon.saveWorkspaces(data, activeIndex);
     } catch (e) {
       debugPrint('save workspaces: $e');
     }
+  }
+
+  // ---- theme ----
+
+  Future<void> _loadTheme() async {
+    try {
+      currentTheme.value = themeById((await daemon.prefs())['ui.theme']);
+    } catch (_) {}
+  }
+
+  void setTheme(AppTheme theme) {
+    currentTheme.value = theme;
+    daemon.setPref('ui.theme', theme.id).catchError((_) {});
   }
 
   // ---- voice (speech-to-text) ----
@@ -446,6 +511,138 @@ class AppState extends ChangeNotifier {
     _scheduleSave();
   }
 
+  /// Opens the inline editor on a tab (default: the active workspace).
+  void startRenameWorkspace([int? index]) {
+    final i = index ?? activeIndex;
+    if (i < 0 || i >= workspaces.length) return;
+    renamingWorkspace = i;
+    notifyListeners();
+  }
+
+  /// Closes the inline editor; saves [name] unless null (cancelled) or blank.
+  void finishRenameWorkspace(String? name) {
+    final i = renamingWorkspace;
+    if (i == null) return;
+    renamingWorkspace = null;
+    if (name != null) renameWorkspace(i, name);
+    notifyListeners();
+    activeSessionOrNull?.focusNode.requestFocus();
+  }
+
+  // ---- pane names ----
+
+  /// Opens the inline editor on a pane header (default: the active pane).
+  void startRenamePane([int? paneId]) {
+    final id = paneId ?? activeSessionOrNull?.id;
+    if (id == null || !sessions.containsKey(id)) return;
+    renamingPane = id;
+    notifyListeners();
+  }
+
+  /// Closes the pane editor. A blank name goes back to the terminal's title;
+  /// null cancels.
+  void finishRenamePane(String? name) {
+    final id = renamingPane;
+    if (id == null) return;
+    renamingPane = null;
+    final s = sessions[id];
+    if (s != null && name != null) {
+      final n = name.trim();
+      s.name.value = n.isEmpty ? null : n;
+      _scheduleSave();
+    }
+    notifyListeners();
+    activeSessionOrNull?.focusNode.requestFocus();
+  }
+
+  // ---- library: saved workspaces and global spaces ----
+
+  Future<List<LibraryEntry>> library(LibraryKind kind) => daemon.libraryList(kind);
+
+  /// Saves the active workspace (panes, sizes, cwds, names) under [name].
+  Future<void> saveWorkspaceToLibrary(String name) async {
+    final ws = activeSessionOrNull == null ? null : active;
+    if (ws == null || ws.root == null) return;
+    try {
+      await daemon.librarySave(LibraryKind.workspace, name.trim(), [_workspaceJson(ws)]);
+      notice.value = 'Workspace guardado: ${name.trim()}';
+    } catch (e) {
+      notice.value = 'No se pudo guardar el workspace: $e';
+    }
+  }
+
+  /// Saves every open workspace as the global space [name].
+  Future<void> saveSpaceToLibrary(String name) async {
+    final n = name.trim();
+    try {
+      await daemon.librarySave(
+        LibraryKind.space,
+        n,
+        [for (final ws in workspaces) if (ws.root != null) _workspaceJson(ws)],
+        activeIndex: activeIndex,
+      );
+      _setCurrentSpace(n);
+      notice.value = 'Global space guardado: $n';
+    } catch (e) {
+      notice.value = 'No se pudo guardar el global space: $e';
+    }
+  }
+
+  Future<void> deleteLibraryEntry(LibraryEntry e) async {
+    try {
+      await daemon.libraryDelete(e.id);
+    } catch (err) {
+      notice.value = 'No se pudo borrar: $err';
+    }
+  }
+
+  /// Opens a saved workspace as a new tab, with fresh shells.
+  Future<void> openWorkspaceEntry(LibraryEntry e) async {
+    if (e.workspaces.isEmpty) return;
+    final ws = await _buildWorkspace(e.workspaces.first, ++_workspaceCounter);
+    if (ws == null) {
+      notice.value = 'No se pudo abrir el workspace ${e.name}';
+      return;
+    }
+    workspaces.add(ws);
+    activeIndex = workspaces.length - 1;
+    _changedAndFocus();
+  }
+
+  /// Replaces every open workspace (and its shells) with a saved global space.
+  Future<void> openSpaceEntry(LibraryEntry e) async {
+    final opened = <Workspace>[];
+    for (final w in e.workspaces) {
+      final ws = await _buildWorkspace(w, ++_workspaceCounter);
+      if (ws != null) opened.add(ws);
+    }
+    if (opened.isEmpty) {
+      notice.value = 'No se pudo abrir el global space ${e.name}';
+      return;
+    }
+    final old = [for (final ws in workspaces) ...ws.paneIds];
+    if (ttsStatus.state != TtsPlayback.idle) ttsStopAll();
+    workspaces
+      ..clear()
+      ..addAll(opened);
+    activeIndex = e.activeIndex.clamp(0, opened.length - 1);
+    renamingWorkspace = null;
+    renamingPane = null;
+    _setCurrentSpace(e.name);
+    _changedAndFocus();
+    // Old panes are no longer in any workspace: their `exited` events only
+    // dispose the sessions.
+    for (final id in old) {
+      daemon.close(id).catchError((_) {});
+    }
+  }
+
+  void _setCurrentSpace(String name) {
+    currentSpace = name;
+    daemon.setPref('space.current', name).catchError((_) {});
+    notifyListeners();
+  }
+
   void switchWorkspace(int index) {
     if (index < 0 || index >= workspaces.length || index == activeIndex) return;
     activeIndex = index;
@@ -595,6 +792,7 @@ class AppState extends ChangeNotifier {
   Future<void> _removePane(int id) async {
     final wsIndex = workspaces.indexWhere((w) => w.contains(id));
     sessions.remove(id)?.dispose();
+    if (renamingPane == id) renamingPane = null;
     if (wsIndex < 0) return;
     final ws = workspaces[wsIndex];
     ws.removePane(id);
@@ -602,6 +800,7 @@ class AppState extends ChangeNotifier {
     if (ws.isEmpty) {
       if (workspaces.length > 1) {
         workspaces.removeAt(wsIndex);
+        renamingWorkspace = null; // indices shifted
         if (activeIndex > wsIndex || activeIndex >= workspaces.length) activeIndex--;
         activeIndex = activeIndex.clamp(0, workspaces.length - 1);
       } else {
@@ -635,6 +834,7 @@ class AppState extends ChangeNotifier {
     composerController.dispose();
     micLevel.dispose();
     notice.dispose();
+    libraryRequests.dispose();
     daemon.dispose();
     super.dispose();
   }

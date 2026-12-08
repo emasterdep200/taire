@@ -204,7 +204,8 @@ func (s *Server) readLoop(c *client) {
 				continue
 			}
 			switch req.Op {
-			case "spawn", "close", "history.search", "workspaces.save", "workspaces.load", "stt.stop":
+			case "spawn", "close", "history.search", "workspaces.save", "workspaces.load", "stt.stop",
+				"library.save", "library.list", "library.delete":
 				// May block briefly; keep the read loop responsive.
 				go func() { s.sendJSON(c, s.handle(req)) }()
 			default:

@@ -157,6 +157,24 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("loaded %v", loaded)
 	}
 
+	// The library keeps named copies, annotated like the live session.
+	c.call(map[string]any{"id": 20, "op": "library.save", "kind": "space", "name": "Proyecto",
+		"activeIndex": 0, "workspaces": []any{map[string]any{"id": 4, "name": "Dev", "layout": layout}}})
+	lib := c.call(map[string]any{"id": 21, "op": "library.list", "kind": "space"})
+	entries := lib["entries"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["name"] != "Proyecto" {
+		t.Fatalf("library %v", lib)
+	}
+	entry := entries[0].(map[string]any)
+	saved := entry["workspaces"].([]any)[0].(map[string]any)["layout"].(map[string]any)
+	if saved["cwd"] == nil {
+		t.Fatalf("library layout not annotated with cwd: %v", saved)
+	}
+	c.call(map[string]any{"id": 22, "op": "library.delete", "entryId": entry["id"]})
+	if lib := c.call(map[string]any{"id": 23, "op": "library.list", "kind": "space"}); len(lib["entries"].([]any)) != 0 {
+		t.Fatalf("not deleted: %v", lib)
+	}
+
 	res := c.call(map[string]any{"id": 13, "op": "history.search", "query": map[string]any{"text": "rpc-ok"}})
 	rows := res["rows"].([]any)
 	kinds := map[string]bool{}

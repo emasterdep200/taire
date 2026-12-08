@@ -47,6 +47,15 @@ CREATE TABLE IF NOT EXISTS workspaces (
   updated_at  INTEGER NOT NULL,
   deleted_at  INTEGER
 );
+CREATE TABLE IF NOT EXISTS saved_layouts (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT    NOT NULL,
+  name       TEXT    NOT NULL,
+  data_json  TEXT    NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE(kind, name)
+);
 CREATE TABLE IF NOT EXISTS app_state (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

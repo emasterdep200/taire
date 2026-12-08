@@ -32,6 +32,8 @@ type request struct {
 	Voice       string                    `json:"voice"`
 	Rate        float64                   `json:"rate"`
 	Volume      *float64                  `json:"volume"`
+	Name        string                    `json:"name"`
+	EntryID     int64                     `json:"entryId"`
 }
 
 func (s *Server) handle(req request) map[string]any {
@@ -97,6 +99,29 @@ func (s *Server) handle(req request) map[string]any {
 			req.Workspaces[i].Layout = s.annotateLayout(req.Workspaces[i].Layout)
 		}
 		err = s.store.SaveWorkspaces(req.Workspaces, req.ActiveIndex)
+	case "library.save":
+		if s.store == nil {
+			err = errNoHistory
+			break
+		}
+		for i := range req.Workspaces {
+			req.Workspaces[i].Layout = s.annotateLayout(req.Workspaces[i].Layout)
+		}
+		resp["entryId"], err = s.store.SaveLayout(history.LibraryEntry{
+			Kind: req.Kind, Name: req.Name, Workspaces: req.Workspaces, ActiveIndex: req.ActiveIndex,
+		})
+	case "library.list":
+		if s.store == nil {
+			resp["entries"] = []history.LibraryEntry{}
+			break
+		}
+		resp["entries"], err = s.store.ListLayouts(req.Kind)
+	case "library.delete":
+		if s.store == nil {
+			err = errNoHistory
+			break
+		}
+		err = s.store.DeleteLayout(req.EntryID)
 	case "prefs.get":
 		if s.store == nil {
 			resp["prefs"] = map[string]string{}

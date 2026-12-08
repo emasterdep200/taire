@@ -150,3 +150,20 @@ func TestBuildEnvLocaleOnDarwin(t *testing.T) {
 		t.Fatal("overrode the user's LANG")
 	}
 }
+
+func TestBuildEnvDropsHostTerminalVars(t *testing.T) {
+	t.Setenv("TERM_PROGRAM", "Apple_Terminal")
+	t.Setenv("TERM_SESSION_ID", "abc")
+	t.Setenv("TERM", "dumb")
+	env := buildEnv(7, []string{"X=1"})
+	for _, kv := range env {
+		if kv == "TERM_PROGRAM=Apple_Terminal" || strings.HasPrefix(kv, "TERM_SESSION_ID=") || kv == "TERM=dumb" {
+			t.Fatalf("leaked %q", kv)
+		}
+	}
+	for _, want := range []string{"TERM=xterm-256color", "TERM_PROGRAM=Taire", "TERMEX_PANE_ID=7", "X=1"} {
+		if !slices.Contains(env, want) {
+			t.Fatalf("missing %q in %v", want, env)
+		}
+	}
+}

@@ -165,3 +165,50 @@ func TestPrefs(t *testing.T) {
 		t.Fatal("empty key accepted")
 	}
 }
+
+func TestLibraryRoundTrip(t *testing.T) {
+	s := openTest(t)
+	layout := json.RawMessage(`{"type":"pane","paneId":3,"cwd":"/tmp","name":"api"}`)
+	ws := []WorkspaceRecord{{ID: 1, Name: "Dev", Layout: layout}}
+
+	if _, err := s.SaveLayout(LibraryEntry{Kind: "bogus", Name: "x", Workspaces: ws}); err == nil {
+		t.Fatal("accepted a bad kind")
+	}
+	if _, err := s.SaveLayout(LibraryEntry{Kind: LibraryWorkspace, Name: "  ", Workspaces: ws}); err == nil {
+		t.Fatal("accepted a blank name")
+	}
+	id1, err := s.SaveLayout(LibraryEntry{Kind: LibraryWorkspace, Name: " Dev ", Workspaces: ws})
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := []WorkspaceRecord{{ID: 1, Name: "A", Layout: layout}, {ID: 2, Name: "B", Layout: layout}}
+	if _, err := s.SaveLayout(LibraryEntry{Kind: LibrarySpace, Name: "Dev", Workspaces: two, ActiveIndex: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// Same kind + name overwrites in place.
+	id1b, err := s.SaveLayout(LibraryEntry{Kind: LibraryWorkspace, Name: "Dev", Workspaces: two[1:]})
+	if err != nil || id1b != id1 {
+		t.Fatalf("overwrite: id %d vs %d, err %v", id1b, id1, err)
+	}
+
+	got, err := s.ListLayouts(LibraryWorkspace)
+	if err != nil || len(got) != 1 || got[0].Name != "Dev" || got[0].Workspaces[0].Name != "B" {
+		t.Fatalf("workspaces: %+v %v", got, err)
+	}
+	spaces, _ := s.ListLayouts(LibrarySpace)
+	if len(spaces) != 1 || len(spaces[0].Workspaces) != 2 || spaces[0].ActiveIndex != 1 {
+		t.Fatalf("spaces: %+v", spaces)
+	}
+	if string(spaces[0].Workspaces[0].Layout) != string(layout) {
+		t.Fatalf("layout %s", spaces[0].Workspaces[0].Layout)
+	}
+	if all, _ := s.ListLayouts(""); len(all) != 2 {
+		t.Fatalf("all: %d", len(all))
+	}
+	if err := s.DeleteLayout(id1); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ListLayouts(LibraryWorkspace); len(got) != 0 {
+		t.Fatalf("not deleted: %+v", got)
+	}
+}

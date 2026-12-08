@@ -49,6 +49,29 @@ make tts       # descarga Piper y voces es_ES, es_MX, en_US (una vez, ~210 MB)
   Cambiar de workspace detiene la lectura; mientras dictas se pausa (anti-eco).
 - Botón de ajustes (⚙): voz, velocidad 0,8–2×, volumen. En el historial, 🔊 relee cualquier entrada.
 
+### Espacios: workspaces y global spaces guardados
+
+La sesión abierta se guarda sola y se reabre al iniciar. Además, el menú **Espacios** de la barra
+permite guardar copias con nombre:
+
+- **Guardar workspace**: el workspace activo (paneles, divisiones y tamaños, carpeta de cada
+  terminal, nombres de los paneles y si se leen en voz alta). **Abrir workspace** lo añade como
+  una pestaña nueva.
+- **Guardar global space**: todos los workspaces abiertos y cuál está activo. **Abrir global space**
+  reemplaza los workspaces abiertos (pide confirmación, porque cierra sus terminales). El nombre del
+  global space actual se ve en la barra.
+
+Al reabrir se lanzan shells nuevas en las carpetas guardadas (no se recuperan los procesos que
+estaban corriendo). Guardar con un nombre que ya existe lo reemplaza.
+
+### Temas
+
+El botón 🎨 de la barra abre la galería de temas; el cambio se aplica al momento a la interfaz y
+a los colores de la terminal, y se recuerda. Incluye variantes de Taire (Verde, Océano, Violeta,
+Ámbar, Rosa, Claro) y clásicos de editor: Oscuro/Claro moderno (estilo VS Code), Monokai,
+Dracula, One Dark, Nord, Solarized oscuro/claro y Alto contraste. Los temas están en
+`app/lib/theme/themes.dart`: cada uno define la paleta de la interfaz y los 16 colores ANSI.
+
 ### Ajustes
 
 Opcionales, en `~/.config/terminal-ex/config.json`
@@ -71,7 +94,10 @@ Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 |---|---|
 | `Ctrl+Shift+H` / `Ctrl+Shift+E` | Dividir lado a lado / arriba-abajo |
 | `Ctrl+Shift+W` | Cerrar panel |
-| `Ctrl+Shift+T` | Nuevo workspace (doble clic en la pestaña para renombrar) |
+| `Ctrl+Shift+T` | Nuevo workspace |
+| `Ctrl+Shift+R` | Renombrar el workspace activo (o doble clic / clic derecho en la pestaña) · `Enter` guarda, `Esc` cancela |
+| `Ctrl+Shift+L` | Renombrar el panel activo (o doble clic / clic derecho en su cabecera; vacío = quitar el nombre) |
+| `Ctrl+Shift+O` | Abrir un workspace o global space guardado |
 | `Ctrl+1..9` | Cambiar de workspace |
 | `Alt+flechas` | Mover el foco entre paneles |
 | `Ctrl+Shift+K` | Saltar entre composer y panel |

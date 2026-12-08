@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:web_socket_channel/io.dart';
 
 import '../models/history.dart';
+import '../models/library.dart';
 import '../models/voice.dart';
 
 class DaemonException implements Exception {
@@ -208,6 +209,30 @@ class DaemonClient {
     final ws = [for (final w in (r['workspaces'] as List? ?? const [])) w as Map<String, dynamic>];
     return (ws, (r['activeIndex'] as int?) ?? 0);
   }
+
+  // ---- library: saved workspaces and global spaces ----
+
+  /// Saves (or overwrites, by kind + name) a library entry; returns its id.
+  Future<int> librarySave(LibraryKind kind, String name, List<Map<String, dynamic>> workspaces,
+      {int activeIndex = 0}) async {
+    final r = await call('library.save', {
+      'kind': kind.wire,
+      'name': name,
+      'workspaces': workspaces,
+      'activeIndex': activeIndex,
+    });
+    return r['entryId'] as int;
+  }
+
+  Future<List<LibraryEntry>> libraryList(LibraryKind kind) async {
+    final r = await call('library.list', {'kind': kind.wire});
+    return [
+      for (final e in (r['entries'] as List? ?? const []))
+        LibraryEntry.fromJson(e as Map<String, dynamic>)
+    ];
+  }
+
+  Future<void> libraryDelete(int id) => call('library.delete', {'entryId': id});
 
   /// Sends keyboard bytes on the binary channel (ordered, no reply).
   void write(int paneId, String data) {

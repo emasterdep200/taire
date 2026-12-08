@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../fonts.dart';
 import '../models/voice.dart';
 import '../shortcuts.dart';
 import '../state/app_state.dart';
@@ -130,7 +131,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
                     focusNode: state.composerFocus,
                     minLines: 1,
                     maxLines: 6,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+                    style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFontFallback, fontSize: 14),
                     decoration: const InputDecoration(
                       isDense: true,
                       border: InputBorder.none,

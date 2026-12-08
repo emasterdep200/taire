@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'shortcuts.dart';
 import 'state/app_state.dart';
+import 'theme/themes.dart';
 import 'widgets/floating_composer.dart';
 import 'widgets/history_drawer.dart';
+import 'widgets/library_dialog.dart';
 import 'widgets/split_view.dart';
 import 'widgets/workspace_bar.dart';
 
@@ -14,14 +16,15 @@ class TermExApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'terminal-ex',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal, brightness: Brightness.dark),
-        useMaterial3: true,
+    return ValueListenableBuilder(
+      valueListenable: currentTheme,
+      builder: (_, theme, home) => MaterialApp(
+        title: 'Taire',
+        debugShowCheckedModeBanner: false,
+        theme: theme.data,
+        home: home,
       ),
-      home: const HomePage(),
+      child: const HomePage(),
     );
   }
 }
@@ -40,6 +43,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     state.notice.addListener(_showNotice);
+    state.libraryRequests.addListener(_openLibrary);
     state.init();
   }
 
@@ -57,9 +61,19 @@ class _HomePageState extends State<HomePage> {
       ));
   }
 
+  bool _libraryOpen = false;
+
+  Future<void> _openLibrary() async {
+    if (_libraryOpen || !mounted) return;
+    _libraryOpen = true;
+    await showLibraryDialog(context, state);
+    _libraryOpen = false;
+  }
+
   @override
   void dispose() {
     state.notice.removeListener(_showNotice);
+    state.libraryRequests.removeListener(_openLibrary);
     state.dispose();
     super.dispose();
   }
@@ -104,14 +118,6 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
                 ),
-                if (state.historyOpen)
-                  Positioned(
-                    top: 34,
-                    right: 0,
-                    bottom: 0,
-                    width: 460,
-                    child: HistoryDrawer(state: state),
-                  ),
                 if (state.composerVisible)
                   Positioned(
                     left: 16,
@@ -123,6 +129,15 @@ class _HomePageState extends State<HomePage> {
                         child: FloatingComposer(state: state),
                       ),
                     ),
+                  ),
+                // Last child = on top: the history covers the composer, not the reverse.
+                if (state.historyOpen)
+                  Positioned(
+                    top: 34,
+                    right: 0,
+                    bottom: 0,
+                    width: 460,
+                    child: HistoryDrawer(state: state),
                   ),
               ],
             ),

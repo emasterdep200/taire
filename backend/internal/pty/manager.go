@@ -241,7 +241,7 @@ func resolveCwd(cwd string) string {
 func buildEnv(id uint32, extra []string) []string {
 	env := make([]string, 0, len(os.Environ())+len(extra)+3)
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "TERM=") || strings.HasPrefix(kv, "COLORTERM=") {
+		if inheritedTermVar(kv) {
 			continue
 		}
 		env = append(env, kv)
@@ -249,6 +249,7 @@ func buildEnv(id uint32, extra []string) []string {
 	env = append(env,
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
+		"TERM_PROGRAM=Taire",
 		fmt.Sprintf("TERMEX_PANE_ID=%d", id),
 	)
 	// Apps launched from Finder/Dock get no locale from launchd; without one,
@@ -257,6 +258,18 @@ func buildEnv(id uint32, extra []string) []string {
 		env = append(env, "LANG=en_US.UTF-8")
 	}
 	return append(env, extra...)
+}
+
+// inheritedTermVar reports variables that describe the terminal Taire itself
+// was launched from. Leaking them misleads shells: with Terminal.app's
+// TERM_PROGRAM/TERM_SESSION_ID, zsh runs its session-restore script in every pane.
+func inheritedTermVar(kv string) bool {
+	for _, p := range []string{"TERM=", "COLORTERM=", "TERM_PROGRAM=", "TERM_PROGRAM_VERSION=", "TERM_SESSION_ID=", "SHELL_SESSION_ID=", "ITERM_SESSION_ID="} {
+		if strings.HasPrefix(kv, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasLocale(env []string) bool {
