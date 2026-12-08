@@ -50,3 +50,37 @@ class WheelMouseHandler implements TerminalMouseHandler {
     }
   }
 }
+
+/// Turns a macOS trackpad scroll into wheel steps for full-screen apps.
+///
+/// On macOS a two-finger scroll arrives as a pan-zoom gesture, not as wheel
+/// events. In the alternate screen xterm's scrollback [Scrollable] (empty
+/// there) wins that gesture over the one that reports the wheel, so the
+/// gesture was lost and Claude Code, vim, less… could not be scrolled.
+class TrackpadWheel {
+  var _sent = 0;
+
+  /// A new gesture starts; [update] then receives its cumulative pan.
+  void start() => _sent = 0;
+
+  /// Wheel steps still to send for a cumulative vertical pan of [panDy]
+  /// pixels: positive scrolls up (towards older output), negative down.
+  int update(double panDy, double lineHeight) {
+    if (lineHeight <= 0) return 0;
+    final lines = (panDy / lineHeight).truncate();
+    final delta = lines - _sent;
+    _sent = lines;
+    return delta;
+  }
+
+  /// Sends one wheel step to [terminal]: as a mouse report when the app tracks
+  /// the mouse, otherwise as an arrow key, like xterm's own wheel handling.
+  static void send(Terminal terminal, {required bool up, required CellOffset at}) {
+    final handled = terminal.mouseInput(
+      up ? TerminalMouseButton.wheelUp : TerminalMouseButton.wheelDown,
+      TerminalMouseButtonState.down,
+      at,
+    );
+    if (!handled) terminal.keyInput(up ? TerminalKey.arrowUp : TerminalKey.arrowDown);
+  }
+}

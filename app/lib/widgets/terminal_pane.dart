@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
@@ -5,6 +6,7 @@ import 'package:xterm/xterm.dart';
 import '../l10n.dart';
 import '../fonts.dart';
 import '../models/voice.dart';
+import '../services/wheel_mouse_handler.dart';
 import '../shortcuts.dart';
 import '../state/app_state.dart';
 import '../theme/themes.dart';
@@ -106,6 +108,8 @@ class _TerminalBodyState extends State<_TerminalBody> {
   TerminalController get _ctrl => widget.session.controller;
   Terminal get _term => widget.session.terminal;
 
+  final _trackpad = TrackpadWheel();
+
   /// Where the toolbar sits (local to this widget), or null when hidden.
   Offset? _menuAt;
   BufferRange? _selectionAtPress;
@@ -141,6 +145,24 @@ class _TerminalBodyState extends State<_TerminalBody> {
     if (sel == null) return null;
     final text = _term.buffer.getText(sel).trimRight();
     return text.trim().isEmpty ? null : text;
+  }
+
+  void _panZoomStart(PointerPanZoomStartEvent e) {
+    widget.session.pointerGlobal = e.position;
+    _trackpad.start();
+  }
+
+  void _panZoomUpdate(PointerPanZoomUpdateEvent e) {
+    // Outside the alternate screen xterm's own Scrollable moves the scrollback.
+    final view = widget.session.terminalKey.currentState;
+    if (!_term.isUsingAltBuffer || view == null || !view.mounted) return;
+    final render = view.renderTerminal;
+    final steps = _trackpad.update(e.pan.dy, render.lineHeight);
+    if (steps == 0) return;
+    final at = render.getCellOffset(render.globalToLocal(e.position));
+    for (var i = 0; i < steps.abs(); i++) {
+      TrackpadWheel.send(_term, up: steps > 0, at: at);
+    }
   }
 
   void _pointerDown(PointerDownEvent e) {
@@ -217,7 +239,8 @@ class _TerminalBodyState extends State<_TerminalBody> {
               onPointerHover: (e) => session.pointerGlobal = e.position,
               onPointerMove: (e) => session.pointerGlobal = e.position,
               onPointerSignal: (e) => session.pointerGlobal = e.position,
-              onPointerPanZoomStart: (e) => session.pointerGlobal = e.position,
+              onPointerPanZoomStart: _panZoomStart,
+              onPointerPanZoomUpdate: _panZoomUpdate,
               child: TerminalView(
                 session.terminal,
                 key: session.terminalKey,

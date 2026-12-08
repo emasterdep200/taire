@@ -39,4 +39,16 @@ void main() {
     final t = Terminal()..mouseHandler = WheelMouseHandler();
     expect(wheel(t, TerminalMouseButton.wheelUp), isNull);
   });
+
+  test('trackpad pan becomes one wheel step per line, signed', () {
+    final w = TrackpadWheel()..start();
+    expect(w.update(10, 17), 0); // less than a line
+    expect(w.update(40, 17), 2); // cumulative pan: 2 lines up
+    expect(w.update(40, 17), 0);
+    expect(w.update(-20, 17), -3); // back past the start: 3 lines down
+    w.start();
+    expect(w.update(17, 17), 1);
+    expect(w.update(50, 0), 0); // no layout yet
+  });
 }
+
