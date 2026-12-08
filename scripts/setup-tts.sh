@@ -33,6 +33,25 @@ if [[ ! -x "$PIPER_DIR/bin/piper" ]]; then
   mv "$tmp/piper" "$PIPER_DIR/bin" # binary + libs + espeak-ng-data
 fi
 
+# The macOS Piper release ships without its dylibs and without an rpath: take
+# them from the matching piper-phonemize release and point piper at its folder.
+if [[ "$(uname -s)" == Darwin ]] && [[ ! -e "$PIPER_DIR/bin/libespeak-ng.1.dylib" ]]; then
+  case "$(uname -m)" in
+    arm64) phon=piper-phonemize_macos_aarch64.tar.gz ;;
+    *)     phon=piper-phonemize_macos_x64.tar.gz ;;
+  esac
+  tmp2="$(mktemp -d)"
+  curl -fL --retry 3 -o "$tmp2/phon.tgz" \
+    "https://github.com/rhasspy/piper-phonemize/releases/download/${PHONEMIZE_TAG:-2023.11.14-4}/$phon"
+  tar -xzf "$tmp2/phon.tgz" -C "$tmp2"
+  cp -P "$tmp2"/piper-phonemize/lib/*.dylib "$PIPER_DIR/bin/"
+  rm -rf "$tmp2"
+  install_name_tool -add_rpath @executable_path "$PIPER_DIR/bin/piper" 2>/dev/null || true
+  for f in "$PIPER_DIR/bin/piper" "$PIPER_DIR"/bin/*.dylib; do
+    [[ -L "$f" ]] || codesign --force --sign - "$f"
+  done
+fi
+
 for v in $VOICES; do
   # es_ES-davefx-medium → es/es_ES/davefx/medium/
   IFS=- read -r locale name quality <<<"$v"
