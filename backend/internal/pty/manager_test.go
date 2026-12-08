@@ -170,8 +170,8 @@ func TestBuildEnvDropsHostTerminalVars(t *testing.T) {
 }
 
 func TestCwdFollowsShell(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("process cwd is only read on Linux")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("process cwd is only read on Linux and macOS")
 	}
 	r := newRecorder()
 	m := NewManager(r.output, r.exit)
