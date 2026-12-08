@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n.dart';
 import '../fonts.dart';
 import '../models/history.dart';
 import '../state/app_state.dart';
@@ -127,16 +128,16 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
               padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
               child: Row(
                 children: [
-                  Text('Historial', style: Theme.of(context).textTheme.titleSmall),
+                  Text(tr('Historial'), style: Theme.of(context).textTheme.titleSmall),
                   const Spacer(),
                   IconButton(
-                    tooltip: 'Actualizar',
+                    tooltip: tr('Actualizar'),
                     iconSize: 18,
                     onPressed: _reload,
                     icon: const Icon(Icons.refresh),
                   ),
                   IconButton(
-                    tooltip: 'Cerrar (Esc)',
+                    tooltip: tr('Cerrar (Esc)'),
                     iconSize: 18,
                     onPressed: state.toggleHistory,
                     icon: const Icon(Icons.close),
@@ -150,10 +151,10 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                 controller: _search,
                 focusNode: _searchFocus,
                 onChanged: _onSearchChanged,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
                   prefixIcon: Icon(Icons.search, size: 18),
-                  hintText: 'Buscar (sin acentos, por prefijo)…',
+                  hintText: tr('Buscar (sin acentos, por prefijo)…'),
                 ),
               ),
             ),
@@ -166,7 +167,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                   _Picker<_Scope>(
                     value: _scope,
                     values: _Scope.values,
-                    label: (v) => v == _Scope.workspace ? 'Este workspace' : 'Todos',
+                    label: (v) => v == _Scope.workspace ? tr('Este workspace') : tr('Todos'),
                     onChanged: (v) {
                       setState(() => _scope = v);
                       _reload();
@@ -175,7 +176,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                   _Picker<_KindFilter>(
                     value: _kind,
                     values: _KindFilter.values,
-                    label: (v) => v.label,
+                    label: (v) => tr(v.label),
                     onChanged: (v) {
                       setState(() => _kind = v);
                       _reload();
@@ -184,7 +185,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                   _Picker<_Range>(
                     value: _range,
                     values: _Range.values,
-                    label: (v) => v.label,
+                    label: (v) => tr(v.label),
                     onChanged: (v) {
                       setState(() => _range = v);
                       _reload();
@@ -202,7 +203,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
             Expanded(
               child: _rows.isEmpty && !_loading
                   ? Center(
-                      child: Text('Sin resultados', style: TextStyle(color: scheme.outline)))
+                      child: Text(tr('Sin resultados'), style: TextStyle(color: scheme.outline)))
                   : ListView.separated(
                       padding: const EdgeInsets.only(bottom: 12),
                       itemCount: _rows.length + 1,
@@ -218,7 +219,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                           return _hasMore
                               ? TextButton(
                                   onPressed: () => _reload(more: true),
-                                  child: const Text('Cargar más'))
+                                  child: Text(tr('Cargar más')))
                               : const SizedBox.shrink();
                         }
                         return _HistoryTile(row: _rows[i], state: state);
@@ -284,10 +285,10 @@ class _HistoryTileState extends State<_HistoryTile> {
     final scheme = Theme.of(context).colorScheme;
     final r = widget.row;
     final (icon, color, label) = switch (r.kind) {
-      HistoryKind.userText => (Icons.keyboard, scheme.primary, 'Escrito'),
-      HistoryKind.userVoice => (Icons.mic, scheme.tertiary, 'Dictado'),
+      HistoryKind.userText => (Icons.keyboard, scheme.primary, tr('Escrito')),
+      HistoryKind.userVoice => (Icons.mic, scheme.tertiary, tr('Dictado')),
       HistoryKind.terminalOut => (Icons.terminal, scheme.onSurfaceVariant, 'Salida'),
-      HistoryKind.ttsSpoken => (Icons.volume_up, scheme.secondary, 'Leído'),
+      HistoryKind.ttsSpoken => (Icons.volume_up, scheme.secondary, tr('Leído')),
     };
     final isInput = r.kind == HistoryKind.userText || r.kind == HistoryKind.userVoice;
     final ws = r.workspaceName.isEmpty ? 'WS ${r.workspaceId}' : r.workspaceName;
@@ -312,14 +313,14 @@ class _HistoryTileState extends State<_HistoryTile> {
                   ),
                 ),
                 Text(_when(r.createdAt), style: TextStyle(fontSize: 10, color: scheme.outline)),
-                _TileAction(Icons.copy, 'Copiar', () {
+                _TileAction(Icons.copy, tr('Copiar'), () {
                   Clipboard.setData(ClipboardData(text: r.content));
                   ScaffoldMessenger.of(context)
-                      .showSnackBar(const SnackBar(content: Text('Copiado'), duration: Duration(seconds: 1)));
+                      .showSnackBar(SnackBar(content: Text(tr('Copiado')), duration: const Duration(seconds: 1)));
                 }),
-                _TileAction(Icons.edit_note, 'Llevar al composer',
+                _TileAction(Icons.edit_note, tr('Llevar al composer'),
                     () => widget.state.loadIntoComposer(r.content)),
-                _TileAction(Icons.volume_up_outlined, 'Escuchar', () => widget.state.ttsReplay(r.content)),
+                _TileAction(Icons.volume_up_outlined, tr('Escuchar'), () => widget.state.ttsReplay(r.content)),
               ],
             ),
             const SizedBox(height: 2),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n.dart';
 import '../state/app_state.dart';
 import '../theme/themes.dart';
 
@@ -62,7 +63,7 @@ class _PaneLookDialog extends StatelessWidget {
                     Icon(Icons.palette_outlined, color: scheme.primary),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text('Apariencia del panel #${session.id} · $label',
+                      child: Text(tr('Apariencia del panel #{id} · {label}', {'id': session.id, 'label': label}),
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleMedium),
                     ),
@@ -74,9 +75,9 @@ class _PaneLookDialog extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                     children: [
-                      Text('TEMA DEL PANEL', style: section()),
+                      Text(tr('TEMA DEL PANEL'), style: section()),
                       const SizedBox(height: 4),
-                      Text('Colores de la cabecera y de la terminal de este panel.',
+                      Text(tr('Colores de la cabecera y de la terminal de este panel.'),
                           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                       const SizedBox(height: 10),
                       Wrap(
@@ -85,24 +86,24 @@ class _PaneLookDialog extends StatelessWidget {
                         children: [
                           _ThemeTile(
                             theme: currentTheme.value,
-                            label: 'General',
-                            subtitle: 'el de la app',
+                            label: tr('General'),
+                            subtitle: tr('el de la app'),
                             selected: theme == null,
                             onTap: () => _set(theme: null, border: border),
                           ),
                           for (final t in appThemes)
                             _ThemeTile(
                               theme: t,
-                              label: t.name,
+                              label: tr(t.name),
                               selected: theme == t.id,
                               onTap: () => _set(theme: t.id, border: border),
                             ),
                         ],
                       ),
                       const SizedBox(height: 20),
-                      Text('BORDE', style: section()),
+                      Text(tr('BORDE'), style: section()),
                       const SizedBox(height: 4),
-                      Text('Un borde de color para distinguir el panel. Por defecto no tiene.',
+                      Text(tr('Un borde de color para distinguir el panel. Por defecto no tiene.'),
                           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
                       const SizedBox(height: 10),
                       Wrap(
@@ -135,17 +136,17 @@ class _PaneLookDialog extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 0, 16, 14),
                   child: Row(children: [
                     Expanded(
-                      child: Text('Se guarda con la sesión, los workspaces y los global spaces.',
+                      child: Text(tr('Se guarda con la sesión, los workspaces y los global spaces.'),
                           style: TextStyle(fontSize: 11, color: scheme.outline)),
                     ),
                     TextButton(
                       onPressed: theme == null && border == null
                           ? null
                           : () => _set(theme: null, border: null),
-                      child: const Text('Restablecer'),
+                      child: Text(tr('Restablecer')),
                     ),
                     const SizedBox(width: 8),
-                    FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Listo')),
+                    FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Listo'))),
                   ]),
                 ),
               ],
@@ -247,7 +248,7 @@ class _Swatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Tooltip(
-      message: color == null ? 'Sin borde' : _hex(color!),
+      message: color == null ? tr('Sin borde') : _hex(color!),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),

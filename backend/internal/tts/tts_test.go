@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -305,5 +306,44 @@ func TestRealPiper(t *testing.T) {
 	t.Logf("2x speed: ratio %.2f, %v incl. restart", ratio, time.Since(start))
 	if ratio > 0.7 {
 		t.Fatalf("2x speed not applied: ratio %.2f", ratio)
+	}
+}
+
+// Piper is unloaded after IdleStop without sentences, and reloads on demand.
+func TestPiperStopsWhenIdle(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as a fake piper")
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "es_MX-test-medium.onnx"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(dir, "es_MX-test-medium.onnx.json"),
+		[]byte(`{"audio":{"sample_rate":22050},"language":{"code":"es_MX"}}`), 0o644)
+	fake := filepath.Join(dir, "piper")
+	// Answers every request with a WAV path (missing: Synthesize then errors, which is fine).
+	os.WriteFile(fake, []byte("#!/bin/sh\nwhile read l; do echo /nonexistent/x.wav; done\n"), 0o755)
+
+	old := IdleStop
+	IdleStop = 100 * time.Millisecond
+	defer func() { IdleStop = old }()
+
+	p, err := NewPiper(fake, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	p.Synthesize(context.Background(), "hola")
+	if !p.Running() {
+		t.Fatal("piper not started by Synthesize")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for p.Running() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if p.Running() {
+		t.Fatal("piper still running after IdleStop")
+	}
+	p.Synthesize(context.Background(), "otra vez")
+	if !p.Running() {
+		t.Fatal("piper not restarted")
 	}
 }

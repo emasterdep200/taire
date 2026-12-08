@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../fonts.dart';
 import '../state/app_state.dart';
 import '../theme/themes.dart';
@@ -32,9 +33,9 @@ class _ThemePicker extends StatelessWidget {
                 child: Row(children: [
                   Icon(Icons.palette_outlined, color: scheme.primary),
                   const SizedBox(width: 10),
-                  Text('Temas', style: Theme.of(context).textTheme.titleLarge),
+                  Text(tr('Temas'), style: Theme.of(context).textTheme.titleLarge),
                   const Spacer(),
-                  Text(selected.name, style: TextStyle(color: scheme.onSurfaceVariant)),
+                  Text(tr(selected.name), style: TextStyle(color: scheme.onSurfaceVariant)),
                   const SizedBox(width: 8),
                   IconButton(
                       onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
@@ -47,7 +48,7 @@ class _ThemePicker extends StatelessWidget {
                     for (final group in ['Taire', 'Clásicos']) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 12, bottom: 8),
-                        child: Text(group.toUpperCase(),
+                        child: Text(tr(group).toUpperCase(),
                             style: TextStyle(
                                 fontSize: 11,
                                 letterSpacing: 1.2,
@@ -165,7 +166,7 @@ class _ThemeCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(children: [
                 Expanded(
-                  child: Text(theme.name,
+                  child: Text(tr(theme.name),
                       style: TextStyle(fontSize: 12, color: s.onSurface, fontWeight: FontWeight.w500)),
                 ),
                 Icon(theme.isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,

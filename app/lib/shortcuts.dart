@@ -28,6 +28,7 @@ final terminalShortcuts = <ShortcutActivator, Intent>{
 ///   Ctrl+Shift+T       new workspace · Ctrl+Shift+R rename it
 ///   Ctrl+Shift+L       rename the active pane
 ///   Ctrl+Shift+O       library: open a saved workspace / global space
+///   F1 / Ctrl+Shift+I  help
 ///   Ctrl+1..9          switch workspace
 ///   Alt+Arrows         move focus between panes
 ///   Ctrl+Shift+K       focus composer (or back to the pane)
@@ -81,6 +82,7 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
       LogicalKeyboardKey.keyR => state.startRenameWorkspace,
       LogicalKeyboardKey.keyL => state.startRenamePane,
       LogicalKeyboardKey.keyO => state.requestLibrary,
+      LogicalKeyboardKey.keyI => state.requestHelp,
       LogicalKeyboardKey.keyK => () {
           if (state.composerFocus.hasFocus) {
             state.activeSession?.focusNode.requestFocus();
@@ -100,6 +102,11 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
       action();
       return KeyEventResult.handled;
     }
+  }
+
+  if (key == LogicalKeyboardKey.f1 && !ctrl && !shift && !alt) {
+    if (!repeat) state.requestHelp();
+    return KeyEventResult.handled;
   }
 
   if (ctrl && !shift && !alt) {

@@ -77,6 +77,25 @@ Apariencia del panel): un tema distinto al general (cabecera y terminal) y un **
 (por defecto no tiene; colores rápidos o cualquier `#RRGGBB`). Sirve para distinguir secciones de
 un vistazo, y se guarda con la sesión, los workspaces y los global spaces.
 
+### Idioma y ayuda
+
+- **Idioma de la interfaz**: botón 🌐 (ES / EN) de la barra. Por defecto, el del sistema; la
+  elección se recuerda. Es independiente del idioma del dictado (chip ES / EN / Auto del composer).
+  Los textos en inglés están en `app/lib/l10n_en.dart` (`tr('texto en español')` en el código);
+  `test/l10n_test.dart` falla si algún texto queda sin traducir.
+- **Ayuda**: botón ⓘ de la barra, `F1` o `Ctrl+Shift+I`: atajos, cómo funciona cada parte, estado
+  de la voz y rutas de los archivos.
+
+### Consumo de recursos de la voz
+
+Nada de la voz corre si no la usas:
+
+- **Micrófono**: solo se abre mientras dictas (el indicador del sistema lo refleja).
+- **Whisper (dictado)**: se arranca al empezar a dictar (el modelo carga mientras hablas) y se apaga
+  tras 10 min sin uso (`stt.idleMinutes`).
+- **Piper (lectura)**: se arranca con la primera frase a leer y se apaga tras 2 min sin leer.
+- **Salida de audio**: se libera a los 3 s de silencio.
+
 ### Ajustes
 
 Opcionales, en `~/.config/terminal-ex/config.json`
@@ -103,6 +122,7 @@ Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 | `Ctrl+Shift+R` | Renombrar el workspace activo (o doble clic / clic derecho en la pestaña) · `Enter` guarda, `Esc` cancela |
 | `Ctrl+Shift+L` | Renombrar el panel activo (o doble clic / clic derecho en su cabecera; vacío = quitar el nombre) |
 | `Ctrl+Shift+O` | Abrir un workspace o global space guardado |
+| `F1` / `Ctrl+Shift+I` | Ayuda |
 | `Ctrl+1..9` | Cambiar de workspace |
 | `Alt+flechas` | Mover el foco entre paneles |
 | `Ctrl+Shift+K` | Saltar entre composer y panel |

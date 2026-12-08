@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../models/library.dart';
 import '../state/app_state.dart';
 
@@ -61,7 +62,7 @@ class _SaveDialogState extends State<_SaveDialog> {
     final scheme = Theme.of(context).colorScheme;
     final space = widget.kind == LibraryKind.space;
     return AlertDialog(
-      title: Text(space ? 'Guardar global space' : 'Guardar workspace'),
+      title: Text(space ? tr('Guardar global space') : tr('Guardar workspace')),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -70,10 +71,10 @@ class _SaveDialogState extends State<_SaveDialog> {
           children: [
             Text(
               space
-                  ? 'Guarda todos los workspaces abiertos (paneles, tamaños, carpetas y nombres) '
-                      'para volver a abrirlos juntos.'
-                  : 'Guarda el workspace activo (paneles, tamaños, carpetas y nombres) '
-                      'para abrirlo después como una pestaña nueva.',
+                  ? tr('Guarda todos los workspaces abiertos (paneles, tamaños, carpetas y nombres) '
+                      'para volver a abrirlos juntos.')
+                  : tr('Guarda el workspace activo (paneles, tamaños, carpetas y nombres) '
+                      'para abrirlo después como una pestaña nueva.'),
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
@@ -81,20 +82,20 @@ class _SaveDialogState extends State<_SaveDialog> {
               controller: _ctrl,
               autofocus: true,
               maxLength: 60,
-              decoration: const InputDecoration(labelText: 'Nombre'),
+              decoration: InputDecoration(labelText: tr('Nombre')),
               onSubmitted: (_) => _submit(),
             ),
             if (_overwrites)
-              Text('Ya existe: se reemplazará.',
+              Text(tr('Ya existe: se reemplazará.'),
                   style: TextStyle(fontSize: 12, color: scheme.tertiary)),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancelar'))),
         FilledButton(
           onPressed: _ctrl.text.trim().isEmpty ? null : _submit,
-          child: Text(_overwrites ? 'Reemplazar' : 'Guardar'),
+          child: Text(_overwrites ? tr('Reemplazar') : tr('Guardar')),
         ),
       ],
     );
@@ -140,11 +141,11 @@ class _LibraryDialog extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('Ctrl+Shift+O abre esta ventana',
+                      child: Text(tr('Ctrl+Shift+O abre esta ventana'),
                           style: TextStyle(
                               fontSize: 11, color: Theme.of(context).colorScheme.outline)),
                     ),
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
+                    TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cerrar'))),
                   ],
                 ),
               ),
@@ -176,14 +177,14 @@ class _EntryListState extends State<_EntryList> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('Abrir «${e.name}»'),
-          content: const Text(
-              'Se cerrarán todos los workspaces abiertos y sus terminales (los procesos que '
-              'estén corriendo terminarán). Si quieres conservarlos, guárdalos antes como '
-              'global space.'),
+          title: Text(tr('Abrir «{name}»', {'name': e.name})),
+          content: Text(
+              tr('Se cerrarán todos los workspaces abiertos y sus terminales (los procesos que '
+                  'estén corriendo terminarán). Si quieres conservarlos, guárdalos antes como '
+                  'global space.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Abrir')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancelar'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Abrir'))),
           ],
         ),
       );
@@ -201,12 +202,12 @@ class _EntryListState extends State<_EntryList> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Borrar «${e.name}»'),
-        content: Text('Se borrará este ${_kindLabel(e.kind)} guardado. '
-            'Lo que tengas abierto no cambia.'),
+        title: Text(tr('Borrar «{name}»', {'name': e.name})),
+        content: Text(tr('Se borrará este {kind} guardado. Lo que tengas abierto no cambia.',
+            {'kind': _kindLabel(e.kind)})),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Borrar')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancelar'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Borrar'))),
         ],
       ),
     );
@@ -221,7 +222,7 @@ class _EntryListState extends State<_EntryList> {
     return FutureBuilder<List<LibraryEntry>>(
       future: _entries,
       builder: (context, snap) {
-        if (snap.hasError) return Center(child: Text('Error: ${snap.error}'));
+        if (snap.hasError) return Center(child: Text(tr('Error: {error}', {'error': snap.error})));
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final entries = snap.data!;
         if (entries.isEmpty) {
@@ -230,8 +231,8 @@ class _EntryListState extends State<_EntryList> {
               padding: const EdgeInsets.all(24),
               child: Text(
                 widget.kind == LibraryKind.space
-                    ? 'No hay global spaces guardados.\nUsa el menú Espacios › Guardar global space.'
-                    : 'No hay workspaces guardados.\nUsa el menú Espacios › Guardar workspace.',
+                    ? tr('No hay global spaces guardados.\nUsa el menú Espacios › Guardar global space.')
+                    : tr('No hay workspaces guardados.\nUsa el menú Espacios › Guardar workspace.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
@@ -247,9 +248,12 @@ class _EntryListState extends State<_EntryList> {
             final current =
                 e.kind == LibraryKind.space && e.name == widget.state.currentSpace;
             final detail = e.kind == LibraryKind.space
-                ? '${e.workspaces.length} workspaces · ${e.paneCount} paneles · '
-                    '${e.workspaces.map((w) => w['name']).join(', ')}'
-                : '${e.paneCount} paneles';
+                ? tr('{n} workspaces · {panes} paneles · {names}', {
+                    'n': e.workspaces.length,
+                    'panes': e.paneCount,
+                    'names': e.workspaces.map((w) => w['name']).join(', '),
+                  })
+                : tr('{panes} paneles', {'panes': e.paneCount});
             return ListTile(
               leading: Icon(
                   e.kind == LibraryKind.space ? Icons.dashboard_outlined : Icons.tab_outlined),
@@ -257,7 +261,7 @@ class _EntryListState extends State<_EntryList> {
                 Flexible(child: Text(e.name, overflow: TextOverflow.ellipsis)),
                 if (current) ...[
                   const SizedBox(width: 8),
-                  Text('actual', style: TextStyle(fontSize: 11, color: scheme.primary)),
+                  Text(tr('actual'), style: TextStyle(fontSize: 11, color: scheme.primary)),
                 ],
               ]),
               subtitle: Text('$detail\n${_date(e.updatedAt)}',
@@ -267,9 +271,9 @@ class _EntryListState extends State<_EntryList> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  FilledButton.tonal(onPressed: () => _open(e), child: const Text('Abrir')),
+                  FilledButton.tonal(onPressed: () => _open(e), child: Text(tr('Abrir'))),
                   IconButton(
-                    tooltip: 'Borrar',
+                    tooltip: tr('Borrar'),
                     onPressed: () => _delete(e),
                     icon: const Icon(Icons.delete_outline),
                   ),
@@ -284,6 +288,7 @@ class _EntryListState extends State<_EntryList> {
 
   static String _date(DateTime d) {
     String two(int n) => n.toString().padLeft(2, '0');
-    return 'Guardado el ${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
+    return tr('Guardado el {date}',
+        {'date': '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}'});
   }
 }

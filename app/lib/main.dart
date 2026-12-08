@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'l10n.dart';
 import 'shortcuts.dart';
 import 'state/app_state.dart';
 import 'theme/themes.dart';
 import 'widgets/floating_composer.dart';
+import 'widgets/help_dialog.dart';
 import 'widgets/history_drawer.dart';
 import 'widgets/library_dialog.dart';
 import 'widgets/split_view.dart';
@@ -16,12 +18,13 @@ class TermExApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: currentTheme,
-      builder: (_, theme, home) => MaterialApp(
+    return ListenableBuilder(
+      listenable: Listenable.merge([currentTheme, currentLang]),
+      builder: (_, home) => MaterialApp(
         title: 'Taire',
         debugShowCheckedModeBanner: false,
-        theme: theme.data,
+        theme: currentTheme.value.data,
+        locale: Locale(currentLang.value.name),
         home: home,
       ),
       child: const HomePage(),
@@ -44,6 +47,7 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     state.notice.addListener(_showNotice);
     state.libraryRequests.addListener(_openLibrary);
+    state.helpRequests.addListener(_openHelp);
     state.init();
   }
 
@@ -70,9 +74,19 @@ class _HomePageState extends State<HomePage> {
     _libraryOpen = false;
   }
 
+  bool _helpOpen = false;
+
+  Future<void> _openHelp() async {
+    if (_helpOpen || !mounted) return;
+    _helpOpen = true;
+    await showHelpDialog(context, state);
+    _helpOpen = false;
+  }
+
   @override
   void dispose() {
     state.notice.removeListener(_showNotice);
+    state.helpRequests.removeListener(_openHelp);
     state.libraryRequests.removeListener(_openLibrary);
     state.dispose();
     super.dispose();

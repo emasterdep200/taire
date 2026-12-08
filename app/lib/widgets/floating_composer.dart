@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n.dart';
 import '../fonts.dart';
 import '../models/voice.dart';
 import '../shortcuts.dart';
@@ -87,14 +88,14 @@ class _FloatingComposerState extends State<FloatingComposer> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         )
-                      : Text('Sin panel activo',
+                      : Text(tr('Sin panel activo'),
                           style: TextStyle(fontSize: 11, color: scheme.error)),
                 ),
                 const SizedBox(width: 8),
                 if (stt == SttState.idle)
                   Expanded(
                     child: Text(
-                      'Enter envía · Shift+Enter nueva línea · Ctrl+Space dictar',
+                      tr('Enter envía · Shift+Enter nueva línea · Ctrl+Space dictar'),
                       textAlign: TextAlign.right,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 10, color: scheme.outline),
@@ -107,15 +108,15 @@ class _FloatingComposerState extends State<FloatingComposer> {
                 const SizedBox(width: 4),
                 _Chip(
                   label: state.voiceLang.label,
-                  tooltip: 'Idioma del dictado (clic para cambiar)',
+                  tooltip: tr('Idioma del dictado (clic para cambiar)'),
                   onTap: state.cycleVoiceLang,
                 ),
                 const SizedBox(width: 4),
                 _Chip(
-                  label: state.voiceAutoSend ? 'Auto-enviar' : 'Borrador',
+                  label: state.voiceAutoSend ? tr('Auto-enviar') : tr('Borrador'),
                   tooltip: state.voiceAutoSend
-                      ? 'El dictado se envía directo al panel'
-                      : 'El dictado queda en el composer para revisarlo',
+                      ? tr('El dictado se envía directo al panel')
+                      : tr('El dictado queda en el composer para revisarlo'),
                   highlighted: state.voiceAutoSend,
                   onTap: () => state.setVoiceAutoSend(!state.voiceAutoSend),
                 ),
@@ -132,17 +133,17 @@ class _FloatingComposerState extends State<FloatingComposer> {
                     minLines: 1,
                     maxLines: 6,
                     style: TextStyle(fontFamily: monoFont, fontFamilyFallback: monoFontFallback, fontSize: 14),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
                       border: InputBorder.none,
-                      hintText: 'Escribe o dicta un comando o prompt para el panel activo…',
+                      hintText: tr('Escribe o dicta un comando o prompt para el panel activo…'),
                     ),
                   ),
                 ),
                 _MicButton(state: state),
                 const SizedBox(width: 4),
                 IconButton.filled(
-                  tooltip: 'Enviar (Enter)',
+                  tooltip: tr('Enviar (Enter)'),
                   onPressed: _send,
                   icon: const Icon(Icons.send, size: 18),
                 ),
@@ -202,7 +203,7 @@ class _SttStatus extends StatelessWidget {
         children: [
           const SizedBox.square(dimension: 10, child: CircularProgressIndicator(strokeWidth: 1.5)),
           const SizedBox(width: 6),
-          Text('Transcribiendo… · Esc cancela',
+          Text(tr('Transcribiendo… · Esc cancela'),
               style: TextStyle(fontSize: 10, color: scheme.tertiary)),
         ],
       );
@@ -219,7 +220,7 @@ class _SttStatus extends StatelessWidget {
           children: [
             Icon(Icons.fiber_manual_record, size: 10, color: scheme.error),
             const SizedBox(width: 4),
-            Text('Grabando $time',
+            Text(tr('Grabando {time}', {'time': time}),
                 style: TextStyle(fontSize: 10, color: scheme.error, fontFeatures: const [
                   FontFeature.tabularFigures(),
                 ])),
@@ -276,7 +277,7 @@ class _MicButton extends StatelessWidget {
             ),
             child: IconButton.filled(
               style: IconButton.styleFrom(backgroundColor: scheme.error),
-              tooltip: 'Terminar y transcribir',
+              tooltip: tr('Terminar y transcribir'),
               onPressed: state.stopDictation,
               icon: Icon(Icons.stop, size: 18, color: scheme.onError),
             ),
@@ -286,8 +287,8 @@ class _MicButton extends StatelessWidget {
         final info = state.sttInfo;
         return IconButton(
           tooltip: info.available
-              ? 'Dictar (${info.model ?? 'whisper'}) · Ctrl+Space: mantener = hablar, tocar = alternar'
-              : 'Dictado no disponible: ${info.reason ?? ''}',
+              ? tr('Dictar ({model}) · Ctrl+Space: mantener = hablar, tocar = alternar', {'model': info.model ?? 'whisper'})
+              : tr('Dictado no disponible: {reason}', {'reason': trReason(info.reason)}),
           onPressed: info.available ? state.startDictation : null,
           icon: const Icon(Icons.mic_none),
         );

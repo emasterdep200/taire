@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../models/layout.dart';
 import '../models/library.dart';
 import '../state/app_state.dart';
 import 'inline_name_editor.dart';
+import 'help_dialog.dart';
 import 'library_dialog.dart';
 import 'theme_picker.dart';
 
@@ -27,7 +29,7 @@ class WorkspaceBar extends StatelessWidget {
                 for (var i = 0; i < state.workspaces.length; i++)
                   _Tab(state: state, index: i, selected: i == state.activeIndex),
                 IconButton(
-                  tooltip: 'Nuevo workspace (Ctrl+Shift+T)',
+                  tooltip: tr('Nuevo workspace (Ctrl+Shift+T)'),
                   iconSize: 18,
                   onPressed: state.newWorkspace,
                   icon: const Icon(Icons.add),
@@ -36,15 +38,18 @@ class WorkspaceBar extends StatelessWidget {
             ),
           ),
           _SpacesMenu(state: state),
-          _Action(Icons.vertical_split, 'Dividir lado a lado (Ctrl+Shift+H)',
+          _Action(Icons.vertical_split, tr('Dividir lado a lado (Ctrl+Shift+H)'),
               () => state.split(SplitAxis.horizontal)),
-          _Action(Icons.horizontal_split, 'Dividir arriba/abajo (Ctrl+Shift+E)',
+          _Action(Icons.horizontal_split, tr('Dividir arriba/abajo (Ctrl+Shift+E)'),
               () => state.split(SplitAxis.vertical)),
-          _Action(Icons.close_fullscreen, 'Cerrar panel (Ctrl+Shift+W)', state.closeActivePane),
-          _Action(Icons.manage_search, 'Historial (Ctrl+Shift+F)', state.toggleHistory),
-          _Action(Icons.palette_outlined, 'Temas', () => showThemePicker(context, state)),
+          _Action(Icons.close_fullscreen, tr('Cerrar panel (Ctrl+Shift+W)'), state.closeActivePane),
+          _Action(Icons.manage_search, tr('Historial (Ctrl+Shift+F)'), state.toggleHistory),
+          _Action(Icons.palette_outlined, tr('Temas'), () => showThemePicker(context, state)),
+          _LangMenu(state: state),
+          _Action(Icons.info_outline, tr('Ayuda: atajos y cómo funciona (F1)'),
+              () => showHelpDialog(context, state)),
           _Action(state.composerVisible ? Icons.keyboard_hide : Icons.keyboard,
-              'Mostrar/ocultar composer (Ctrl+Shift+J)', state.toggleComposer),
+              tr('Mostrar/ocultar composer (Ctrl+Shift+J)'), state.toggleComposer),
         ],
       ),
     );
@@ -74,7 +79,7 @@ class _Tab extends StatelessWidget {
           onDoubleTap: renaming ? null : () => state.startRenameWorkspace(index),
           onSecondaryTapUp: renaming ? null : (d) => _menu(context, d.globalPosition),
           child: Tooltip(
-            message: 'Doble clic o Ctrl+Shift+R para renombrar · clic derecho para más',
+            message: tr('Doble clic o Ctrl+Shift+R para renombrar · clic derecho para más'),
             waitDuration: const Duration(milliseconds: 800),
             child: Padding(
               padding: const EdgeInsets.only(left: 10, right: 4),
@@ -89,11 +94,11 @@ class _Tab extends StatelessWidget {
                   Text('  ${ws.paneIds.length}',
                       style: TextStyle(fontSize: 10, color: scheme.outline)),
                   IconButton(
-                    tooltip: 'Cerrar workspace',
+                    tooltip: tr('Cerrar workspace'),
                     visualDensity: VisualDensity.compact,
                     iconSize: 14,
                     onPressed: () => state.closeWorkspace(index),
-                    icon: const Icon(Icons.close),
+                    icon: Icon(Icons.close),
                   ),
                 ],
               ),
@@ -108,9 +113,9 @@ class _Tab extends StatelessWidget {
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
-      items: const [
-        PopupMenuItem(value: 'rename', child: Text('Renombrar')),
-        PopupMenuItem(value: 'close', child: Text('Cerrar workspace')),
+      items: [
+        PopupMenuItem(value: 'rename', child: Text(tr('Renombrar'))),
+        PopupMenuItem(value: 'close', child: Text(tr('Cerrar workspace'))),
       ],
     );
     switch (choice) {
@@ -131,7 +136,7 @@ class _SpacesMenu extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final space = state.currentSpace;
     return PopupMenuButton<String>(
-      tooltip: 'Espacios: guardar y abrir workspaces y global spaces',
+      tooltip: tr('Espacios: guardar y abrir workspaces y global spaces'),
       position: PopupMenuPosition.under,
       onSelected: (v) => switch (v) {
         'saveWs' => showSaveToLibraryDialog(context, state, LibraryKind.workspace),
@@ -142,29 +147,29 @@ class _SpacesMenu extends StatelessWidget {
       },
       itemBuilder: (_) => [
         PopupMenuItem(enabled: false, height: 28, child: Text('WORKSPACE', style: _section(scheme))),
-        const PopupMenuItem(
+        PopupMenuItem(
             value: 'saveWs',
             child: ListTile(
-                dense: true, leading: Icon(Icons.save_outlined), title: Text('Guardar workspace…'))),
-        const PopupMenuItem(
+                dense: true, leading: Icon(Icons.save_outlined), title: Text(tr('Guardar workspace…')))),
+        PopupMenuItem(
             value: 'openWs',
             child: ListTile(
                 dense: true,
                 leading: Icon(Icons.tab_outlined),
-                title: Text('Abrir workspace…'),
+                title: Text(tr('Abrir workspace…')),
                 trailing: Text('Ctrl+Shift+O'))),
         const PopupMenuDivider(),
         PopupMenuItem(enabled: false, height: 28, child: Text('GLOBAL SPACE', style: _section(scheme))),
-        const PopupMenuItem(
+        PopupMenuItem(
             value: 'saveSpace',
             child: ListTile(
                 dense: true,
                 leading: Icon(Icons.save_as_outlined),
-                title: Text('Guardar global space…'))),
-        const PopupMenuItem(
+                title: Text(tr('Guardar global space…')))),
+        PopupMenuItem(
             value: 'openSpace',
             child: ListTile(
-                dense: true, leading: Icon(Icons.dashboard_outlined), title: Text('Abrir global space…'))),
+                dense: true, leading: Icon(Icons.dashboard_outlined), title: Text(tr('Abrir global space…')))),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -173,7 +178,7 @@ class _SpacesMenu extends StatelessWidget {
           const SizedBox(width: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(space ?? 'Espacios',
+            child: Text(space ?? tr('Espacios'),
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
           ),
@@ -185,6 +190,36 @@ class _SpacesMenu extends StatelessWidget {
 
   static TextStyle _section(ColorScheme scheme) =>
       TextStyle(fontSize: 10, letterSpacing: 1.2, color: scheme.outline, fontWeight: FontWeight.w600);
+}
+
+/// Interface language: Español / English.
+class _LangMenu extends StatelessWidget {
+  const _LangMenu({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final lang = currentLang.value;
+    return PopupMenuButton<AppLang>(
+      tooltip: tr('Idioma de la interfaz'),
+      position: PopupMenuPosition.under,
+      onSelected: state.setLang,
+      itemBuilder: (_) => [
+        for (final l in AppLang.values)
+          CheckedPopupMenuItem(value: l, checked: l == lang, child: Text(l.label)),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Row(children: [
+          Icon(Icons.translate, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 3),
+          Text(lang.name.toUpperCase(),
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+        ]),
+      ),
+    );
+  }
 }
 
 class _Action extends StatelessWidget {

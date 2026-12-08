@@ -53,13 +53,13 @@ func New(cfg config.STT) *Whisper {
 // Check reports why STT cannot run, or nil if it can.
 func (w *Whisper) Check() error {
 	if w.cfg.ServerPath == "" {
-		return fmt.Errorf("%w: whisper-server not found (run scripts/setup-stt.sh)", ErrUnavailable)
+		return fmt.Errorf("%w: whisper-server not found (run 'make stt' in the Taire folder)", ErrUnavailable)
 	}
 	if _, err := os.Stat(w.cfg.ServerPath); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	if w.cfg.ModelPath == "" {
-		return fmt.Errorf("%w: no ggml model found (run scripts/setup-stt.sh)", ErrUnavailable)
+		return fmt.Errorf("%w: no ggml model found (run 'make stt' in the Taire folder)", ErrUnavailable)
 	}
 	if _, err := os.Stat(w.cfg.ModelPath); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)

@@ -20,8 +20,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
+
+// IdleStop is how long Piper stays loaded after the last sentence. Restarting
+// it costs a few hundred ms; keeping it costs the voice model in RAM.
+var IdleStop = 2 * time.Minute
 
 // ErrUnavailable means Piper or its voices are missing.
 var ErrUnavailable = errors.New("tts: not configured")
@@ -92,6 +97,7 @@ type Piper struct {
 	paths   chan string // WAV paths in request order
 	exited  chan struct{}
 	orphans int // answers still to come for cancelled requests
+	idle    *time.Timer
 }
 
 // NewPiper prepares an engine; nothing is started until the first Synthesize.
@@ -109,13 +115,13 @@ func (p *Piper) Voices() []Voice { return p.voices }
 // Check reports why TTS cannot run, or nil.
 func (p *Piper) Check() error {
 	if p.bin == "" {
-		return fmt.Errorf("%w: piper not found (run scripts/setup-tts.sh)", ErrUnavailable)
+		return fmt.Errorf("%w: piper not found (run 'make tts' in the Taire folder)", ErrUnavailable)
 	}
 	if _, err := os.Stat(p.bin); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	if len(p.voices) == 0 {
-		return fmt.Errorf("%w: no voices installed (run scripts/setup-tts.sh)", ErrUnavailable)
+		return fmt.Errorf("%w: no voices installed (run 'make tts' in the Taire folder)", ErrUnavailable)
 	}
 	return nil
 }
@@ -266,6 +272,7 @@ func (p *Piper) Synthesize(ctx context.Context, text string) ([]int16, int, erro
 	if err := p.Check(); err != nil {
 		return nil, 0, err
 	}
+	defer p.resetIdleLocked()
 	if err := p.startLocked(); err != nil {
 		return nil, 0, err
 	}
@@ -297,9 +304,31 @@ func (p *Piper) Synthesize(ctx context.Context, text string) ([]int16, int, erro
 	}
 }
 
+// resetIdleLocked (re)arms the timer that unloads Piper when reading stops.
+func (p *Piper) resetIdleLocked() {
+	if p.idle != nil {
+		p.idle.Stop()
+	}
+	p.idle = time.AfterFunc(IdleStop, func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.stopLocked()
+	})
+}
+
+// Running reports whether the Piper process is loaded.
+func (p *Piper) Running() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.cmd != nil
+}
+
 // Close stops Piper and removes temp files.
 func (p *Piper) Close() {
 	p.mu.Lock()
+	if p.idle != nil {
+		p.idle.Stop()
+	}
 	p.stopLocked()
 	p.mu.Unlock()
 	os.RemoveAll(p.tmp)

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:xterm/xterm.dart';
 
+import '../l10n.dart';
 import '../models/history.dart';
 import '../models/layout.dart';
 import '../models/library.dart';
@@ -99,6 +100,10 @@ class AppState extends ChangeNotifier {
   /// Bumped to ask the UI to open the library (Ctrl+Shift+O has no context).
   final libraryRequests = ValueNotifier<int>(0);
   void requestLibrary() => libraryRequests.value++;
+
+  /// Bumped to ask the UI to open the help (F1 / Ctrl+Shift+I).
+  final helpRequests = ValueNotifier<int>(0);
+  void requestHelp() => helpRequests.value++;
   final composerFocus = FocusNode();
   final composerController = TextEditingController();
   Timer? _saveTimer;
@@ -252,8 +257,17 @@ class AppState extends ChangeNotifier {
 
   Future<void> _loadTheme() async {
     try {
-      currentTheme.value = themeById((await daemon.prefs())['ui.theme']);
+      final prefs = await daemon.prefs();
+      currentTheme.value = themeById(prefs['ui.theme']);
+      currentLang.value = AppLang.parse(prefs['ui.lang']);
     } catch (_) {}
+  }
+
+  /// Interface language (voice languages are separate: see the composer chips).
+  void setLang(AppLang lang) {
+    currentLang.value = lang;
+    daemon.setPref('ui.lang', lang.name).catchError((_) {});
+    notifyListeners(); // rebuild everything that called tr()
   }
 
   void setTheme(AppTheme theme) {
@@ -292,14 +306,14 @@ class AppState extends ChangeNotifier {
   Future<void> startDictation() async {
     if (sttState != SttState.idle) return;
     if (!sttInfo.available) {
-      notice.value = 'Dictado no disponible: ${sttInfo.reason ?? 'sin configurar'}';
+      notice.value = tr('Dictado no disponible: {reason}', {'reason': trReason(sttInfo.reason)});
       return;
     }
     try {
       await daemon.sttStart();
       recordingSince = DateTime.now();
     } catch (e) {
-      notice.value = 'No se pudo abrir el micrófono: $e';
+      notice.value = tr('No se pudo abrir el micrófono: {error}', {'error': e});
     }
   }
 
@@ -310,10 +324,10 @@ class AppState extends ChangeNotifier {
       final r = await daemon.sttStop(lang: voiceLang);
       if (r.text.isEmpty) {
         notice.value = switch (r.skipped) {
-          'too_short' => 'Grabación demasiado corta',
-          'silence' => 'No se detectó voz',
+          'too_short' => tr('Grabación demasiado corta'),
+          'silence' => tr('No se detectó voz'),
           'cancelled' => null,
-          _ => 'No se reconoció texto',
+          _ => tr('No se reconoció texto'),
         };
         return;
       }
@@ -323,7 +337,7 @@ class AppState extends ChangeNotifier {
         _insertDictation(r.text);
       }
     } catch (e) {
-      notice.value = 'Error de transcripción: $e';
+      notice.value = tr('Error de transcripción: {error}', {'error': e});
     }
   }
 
@@ -419,7 +433,7 @@ class AppState extends ChangeNotifier {
 
   void toggleTts() {
     if (!ttsInfo.available) {
-      notice.value = 'Lectura en voz alta no disponible: ${ttsInfo.reason ?? 'sin configurar'}';
+      notice.value = tr('Lectura en voz alta no disponible: {reason}', {'reason': trReason(ttsInfo.reason)});
       return;
     }
     ttsOn = !ttsOn;
@@ -451,7 +465,7 @@ class AppState extends ChangeNotifier {
       daemon.setPref('tts.voice', v ?? voiceId).catchError((_) {});
       notifyListeners();
     } catch (e) {
-      notice.value = 'No se pudo cambiar la voz: $e';
+      notice.value = tr('No se pudo cambiar la voz: {error}', {'error': e});
     }
   }
 
@@ -483,10 +497,10 @@ class AppState extends ChangeNotifier {
   /// Reads a history entry aloud.
   void ttsReplay(String text) {
     if (!ttsInfo.available) {
-      notice.value = 'Lectura en voz alta no disponible: ${ttsInfo.reason ?? 'sin configurar'}';
+      notice.value = tr('Lectura en voz alta no disponible: {reason}', {'reason': trReason(ttsInfo.reason)});
       return;
     }
-    daemon.ttsSpeak(text).catchError((e) => notice.value = 'No se pudo leer: $e');
+    daemon.ttsSpeak(text).catchError((e) => notice.value = tr('No se pudo leer: {error}', {'error': e}));
   }
 
   // ---- panes & workspaces ----
@@ -588,9 +602,9 @@ class AppState extends ChangeNotifier {
     if (ws == null || ws.root == null) return;
     try {
       await daemon.librarySave(LibraryKind.workspace, name.trim(), [_workspaceJson(ws)]);
-      notice.value = 'Workspace guardado: ${name.trim()}';
+      notice.value = tr('Workspace guardado: {name}', {'name': name.trim()});
     } catch (e) {
-      notice.value = 'No se pudo guardar el workspace: $e';
+      notice.value = tr('No se pudo guardar el workspace: {error}', {'error': e});
     }
   }
 
@@ -605,9 +619,9 @@ class AppState extends ChangeNotifier {
         activeIndex: activeIndex,
       );
       _setCurrentSpace(n);
-      notice.value = 'Global space guardado: $n';
+      notice.value = tr('Global space guardado: {name}', {'name': n});
     } catch (e) {
-      notice.value = 'No se pudo guardar el global space: $e';
+      notice.value = tr('No se pudo guardar el global space: {error}', {'error': e});
     }
   }
 
@@ -615,7 +629,7 @@ class AppState extends ChangeNotifier {
     try {
       await daemon.libraryDelete(e.id);
     } catch (err) {
-      notice.value = 'No se pudo borrar: $err';
+      notice.value = tr('No se pudo borrar: {error}', {'error': err});
     }
   }
 
@@ -624,7 +638,7 @@ class AppState extends ChangeNotifier {
     if (e.workspaces.isEmpty) return;
     final ws = await _buildWorkspace(e.workspaces.first, ++_workspaceCounter);
     if (ws == null) {
-      notice.value = 'No se pudo abrir el workspace ${e.name}';
+      notice.value = tr('No se pudo abrir el workspace {name}', {'name': e.name});
       return;
     }
     workspaces.add(ws);
@@ -640,7 +654,7 @@ class AppState extends ChangeNotifier {
       if (ws != null) opened.add(ws);
     }
     if (opened.isEmpty) {
-      notice.value = 'No se pudo abrir el global space ${e.name}';
+      notice.value = tr('No se pudo abrir el global space {name}', {'name': e.name});
       return;
     }
     final old = [for (final ws in workspaces) ...ws.paneIds];
@@ -802,9 +816,9 @@ class AppState extends ChangeNotifier {
         ttsStatus = TtsStatus.fromJson(ev);
         notifyListeners();
       case 'tts_error':
-        notice.value = 'Error de voz: ${ev['error']}';
+        notice.value = tr('Error de voz: {error}', {'error': ev['error']});
       case 'stt_limit':
-        notice.value = 'Límite de grabación alcanzado';
+        notice.value = tr('Límite de grabación alcanzado');
         stopDictation();
       case 'disconnected':
         fatalError ??= 'Lost connection to termexd.';
@@ -858,6 +872,7 @@ class AppState extends ChangeNotifier {
     micLevel.dispose();
     notice.dispose();
     libraryRequests.dispose();
+    helpRequests.dispose();
     daemon.dispose();
     super.dispose();
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../models/voice.dart';
 import '../state/app_state.dart';
 
@@ -18,10 +19,10 @@ class TtsToggle extends StatelessWidget {
       children: [
         Tooltip(
           message: !info.available
-              ? 'Lectura en voz alta no disponible: ${info.reason ?? ''}'
+              ? tr('Lectura en voz alta no disponible: {reason}', {'reason': trReason(info.reason)})
               : on
-                  ? 'Leer en voz alta: activado (Ctrl+Shift+S)'
-                  : 'Leer en voz alta: desactivado (Ctrl+Shift+S)',
+                  ? tr('Leer en voz alta: activado (Ctrl+Shift+S)')
+                  : tr('Leer en voz alta: desactivado (Ctrl+Shift+S)'),
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: state.toggleTts,
@@ -39,7 +40,7 @@ class TtsToggle extends StatelessWidget {
                       size: 12, color: on ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
                   const SizedBox(width: 3),
                   Text(
-                    on ? (state.ttsFocusOnly ? 'Leer: foco' : 'Leer: todos') : 'Leer',
+                    on ? (state.ttsFocusOnly ? tr('Leer: foco') : tr('Leer: todos')) : tr('Leer'),
                     style: TextStyle(
                       fontSize: 10,
                       color: on ? scheme.onSecondaryContainer : scheme.onSurfaceVariant,
@@ -51,7 +52,7 @@ class TtsToggle extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: 'Voz, velocidad y volumen',
+          tooltip: tr('Voz, velocidad y volumen'),
           visualDensity: VisualDensity.compact,
           iconSize: 14,
           onPressed: info.available
@@ -89,17 +90,17 @@ class TtsNowReading extends StatelessWidget {
           Expanded(
             child: Text(
               '${st.paneId != 0 ? '#${st.paneId} · ' : ''}'
-              '${paused ? 'En pausa' : 'Leyendo'}: ${st.text.isEmpty ? '…' : st.text}'
+              '${paused ? tr('En pausa') : tr('Leyendo')}: ${st.text.isEmpty ? '…' : st.text}'
               '${st.queued > 0 ? '  (+${st.queued})' : ''}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 11, color: scheme.onSecondaryContainer),
             ),
           ),
-          _Btn(paused ? Icons.play_arrow : Icons.pause, paused ? 'Reanudar (Ctrl+Shift+P)' : 'Pausar (Ctrl+Shift+P)',
+          _Btn(paused ? Icons.play_arrow : Icons.pause, paused ? tr('Reanudar (Ctrl+Shift+P)') : tr('Pausar (Ctrl+Shift+P)'),
               state.ttsTogglePause),
-          _Btn(Icons.skip_next, 'Siguiente frase (Ctrl+Shift+N)', state.ttsSkip),
-          _Btn(Icons.stop, 'Detener y vaciar cola (Ctrl+Shift+X · Esc Esc)', state.ttsStopAll),
+          _Btn(Icons.skip_next, tr('Siguiente frase (Ctrl+Shift+N)'), state.ttsSkip),
+          _Btn(Icons.stop, tr('Detener y vaciar cola (Ctrl+Shift+X · Esc Esc)'), state.ttsStopAll),
         ],
       ),
     );
@@ -134,14 +135,14 @@ class TtsSettingsDialog extends StatelessWidget {
         final info = state.ttsInfo;
         final voices = info.voices;
         return AlertDialog(
-          title: const Text('Lectura en voz alta'),
+          title: Text(tr('Lectura en voz alta')),
           content: SizedBox(
             width: 380,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Voz'),
+                Text(tr('Voz')),
                 DropdownButton<String>(
                   isExpanded: true,
                   value: voices.any((v) => v.id == info.voice) ? info.voice : null,
@@ -153,7 +154,7 @@ class TtsSettingsDialog extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 12),
-                Text('Velocidad: ${info.rate.toStringAsFixed(2)}×'),
+                Text(tr('Velocidad: {rate}×', {'rate': info.rate.toStringAsFixed(2)})),
                 Slider(
                   min: 0.8,
                   max: 2.0,
@@ -163,7 +164,7 @@ class TtsSettingsDialog extends StatelessWidget {
                   onChanged: state.previewTtsRate,
                   onChangeEnd: state.setTtsRate, // restarting Piper only once
                 ),
-                Text('Volumen: ${(info.volume * 100).round()}%'),
+                Text(tr('Volumen: {volume}%', {'volume': (info.volume * 100).round()})),
                 Slider(
                   min: 0,
                   max: 1.5,
@@ -173,22 +174,22 @@ class TtsSettingsDialog extends StatelessWidget {
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Solo el panel enfocado'),
-                  subtitle: const Text('Si se desactiva, se leen todos los paneles del workspace con lectura activa'),
+                  title: Text(tr('Solo el panel enfocado')),
+                  subtitle: Text(tr('Si se desactiva, se leen todos los paneles del workspace con lectura activa')),
                   value: state.ttsFocusOnly,
                   onChanged: state.setTtsFocusOnly,
                 ),
                 const SizedBox(height: 4),
                 OutlinedButton.icon(
-                  onPressed: () => state.ttsReplay('Hola. Así suena esta voz a esta velocidad.'),
+                  onPressed: () => state.ttsReplay(tr('Hola. Así suena esta voz a esta velocidad.')),
                   icon: const Icon(Icons.play_arrow, size: 16),
-                  label: const Text('Probar'),
+                  label: Text(tr('Probar')),
                 ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cerrar'))),
           ],
         );
       },

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
+import '../l10n.dart';
 import '../fonts.dart';
 import '../models/voice.dart';
 import '../shortcuts.dart';
@@ -112,11 +113,11 @@ class _Header extends StatelessWidget {
       context: context,
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
-        const PopupMenuItem(value: 'rename', child: Text('Renombrar panel')),
-        const PopupMenuItem(value: 'look', child: Text('Apariencia del panel…')),
+        PopupMenuItem(value: 'rename', child: Text(tr('Renombrar panel'))),
+        PopupMenuItem(value: 'look', child: Text(tr('Apariencia del panel…'))),
         if (session.name.value != null)
-          const PopupMenuItem(value: 'clear', child: Text('Quitar nombre')),
-        const PopupMenuItem(value: 'close', child: Text('Cerrar panel')),
+          PopupMenuItem(value: 'clear', child: Text(tr('Quitar nombre'))),
+        PopupMenuItem(value: 'close', child: Text(tr('Cerrar panel'))),
       ],
     );
     switch (choice) {
@@ -161,7 +162,7 @@ class _Header extends StatelessWidget {
                     onDoubleTap: () => state.startRenamePane(session.id),
                     onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
                     child: Tooltip(
-                      message: 'Doble clic o Ctrl+Shift+L para renombrar el panel',
+                      message: tr('Doble clic o Ctrl+Shift+L para renombrar el panel'),
                       waitDuration: const Duration(milliseconds: 800),
                       child: _Title(session: session),
                     ),
@@ -170,8 +171,8 @@ class _Header extends StatelessWidget {
           if (state.ttsOn) ...[
             Tooltip(
               message: session.ttsEnabled
-                  ? 'Leer este panel en voz alta (clic para silenciarlo)'
-                  : 'Panel silenciado (clic para leerlo)',
+                  ? tr('Leer este panel en voz alta (clic para silenciarlo)')
+                  : tr('Panel silenciado (clic para leerlo)'),
               child: InkWell(
                 onTap: () => state.togglePaneTts(session.id),
                 child: Icon(
@@ -192,7 +193,7 @@ class _Header extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Tooltip(
-            message: 'Apariencia del panel (tema y borde)',
+            message: tr('Apariencia del panel (tema y borde)'),
             child: InkWell(
               onTap: () => showPaneLookDialog(context, state, session),
               child: Icon(
