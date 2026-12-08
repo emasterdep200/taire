@@ -44,6 +44,12 @@ class PaneSession {
   /// Per-pane switch for reading aloud (the global switch must be on too).
   bool ttsEnabled = true;
 
+  /// Theme for this pane only (header + terminal); null follows the app theme.
+  String? themeId;
+
+  /// Optional colored border to tell panes apart; null = no custom border.
+  Color? borderColor;
+
   final int id;
   final Terminal terminal;
   final focusNode = FocusNode();
@@ -186,6 +192,8 @@ class AppState extends ChangeNotifier {
             ...node.toJson(),
             'name': ?sessions[paneId]?.name.value,
             if (sessions[paneId]?.ttsEnabled == false) 'tts': false,
+            'theme': ?sessions[paneId]?.themeId,
+            'border': ?sessions[paneId]?.borderColor?.toARGB32(),
           },
         SplitNode(:final axis, :final ratio, :final a, :final b) => {
             'type': 'split',
@@ -206,6 +214,8 @@ class AppState extends ChangeNotifier {
         if (j['title'] is String) s.title.value = j['title'] as String;
         if (j['name'] is String) s.name.value = j['name'] as String;
         if (j['tts'] == false) s.ttsEnabled = false;
+        if (j['theme'] is String && themeExists(j['theme'] as String)) s.themeId = j['theme'] as String;
+        if (j['border'] is int) s.borderColor = Color(j['border'] as int);
         return PaneNode(s.id);
       case 'split':
         return SplitNode(
@@ -553,6 +563,19 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     activeSessionOrNull?.focusNode.requestFocus();
+  }
+
+  // ---- per-pane look ----
+
+  /// Sets a pane's own theme (null = the app theme) and border (null = none).
+  void setPaneLook(int paneId, {required String? themeId, required Color? border}) {
+    final s = sessions[paneId];
+    if (s == null) return;
+    s
+      ..themeId = themeId
+      ..borderColor = border;
+    notifyListeners();
+    _scheduleSave();
   }
 
   // ---- library: saved workspaces and global spaces ----

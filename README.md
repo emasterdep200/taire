@@ -72,6 +72,11 @@ a los colores de la terminal, y se recuerda. Incluye variantes de Taire (Verde, 
 Dracula, One Dark, Nord, Solarized oscuro/claro y Alto contraste. Los temas están en
 `app/lib/theme/themes.dart`: cada uno define la paleta de la interfaz y los 16 colores ANSI.
 
+Cada panel puede tener además **su propia apariencia** (icono 🎨 de su cabecera o clic derecho ›
+Apariencia del panel): un tema distinto al general (cabecera y terminal) y un **borde de color**
+(por defecto no tiene; colores rápidos o cualquier `#RRGGBB`). Sirve para distinguir secciones de
+un vistazo, y se guarda con la sesión, los workspaces y los global spaces.
+
 ### Ajustes
 
 Opcionales, en `~/.config/terminal-ex/config.json`

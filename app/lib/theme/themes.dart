@@ -280,6 +280,8 @@ final List<AppTheme> appThemes = [
       ]),
 ];
 
+bool themeExists(String id) => appThemes.any((t) => t.id == id);
+
 AppTheme themeById(String? id) =>
     appThemes.firstWhere((t) => t.id == id, orElse: () => appThemes.first);
 

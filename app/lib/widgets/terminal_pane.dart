@@ -7,6 +7,7 @@ import '../shortcuts.dart';
 import '../state/app_state.dart';
 import '../theme/themes.dart';
 import 'inline_name_editor.dart';
+import 'pane_look_dialog.dart';
 
 final _termStyle = TerminalStyle(
   fontSize: 14,
@@ -23,14 +24,25 @@ class TerminalPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final own = session.themeId;
+    final pane = Builder(builder: _build);
+    // A pane with its own theme gets it for both its header and its terminal.
+    return own == null ? pane : Theme(data: themeById(own).data, child: pane);
+  }
+
+  Widget _build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final custom = session.borderColor;
     return Listener(
       onPointerDown: (_) => state.focusPane(session.id),
       child: DecoratedBox(
+        // Painted over the pane: behind it, the header and terminal hide the border.
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           border: Border.all(
-            color: active ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.4),
-            width: active ? 1.5 : 1,
+            color: custom ??
+                (active ? scheme.primary : scheme.outlineVariant.withValues(alpha: 0.4)),
+            width: custom != null ? (active ? 3 : 2) : (active ? 1.5 : 1),
           ),
         ),
         child: Column(
@@ -101,6 +113,7 @@ class _Header extends StatelessWidget {
       position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
       items: [
         const PopupMenuItem(value: 'rename', child: Text('Renombrar panel')),
+        const PopupMenuItem(value: 'look', child: Text('Apariencia del panel…')),
         if (session.name.value != null)
           const PopupMenuItem(value: 'clear', child: Text('Quitar nombre')),
         const PopupMenuItem(value: 'close', child: Text('Cerrar panel')),
@@ -112,6 +125,8 @@ class _Header extends StatelessWidget {
       case 'clear':
         state.startRenamePane(session.id);
         state.finishRenamePane('');
+      case 'look':
+        if (context.mounted) showPaneLookDialog(context, state, session);
       case 'close':
         state.daemon.close(session.id).catchError((_) {});
     }
@@ -176,6 +191,20 @@ class _Header extends StatelessWidget {
             ),
             const SizedBox(width: 6),
           ],
+          Tooltip(
+            message: 'Apariencia del panel (tema y borde)',
+            child: InkWell(
+              onTap: () => showPaneLookDialog(context, state, session),
+              child: Icon(
+                session.themeId != null || session.borderColor != null
+                    ? Icons.palette
+                    : Icons.palette_outlined,
+                size: 14,
+                color: session.borderColor ?? scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           InkWell(
             onTap: () => state.daemon.close(session.id).catchError((_) {}),
             child: Icon(Icons.close, size: 14, color: scheme.onSurfaceVariant),
