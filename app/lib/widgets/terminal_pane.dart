@@ -228,7 +228,10 @@ class _TerminalBodyState extends State<_TerminalBody> {
                     TerminalThemes.defaultTheme,
                 padding: const EdgeInsets.all(4),
                 shortcuts: terminalShortcuts,
-                hardwareKeyboardOnly: true,
+                // Go through the OS text input so dead keys (US International:
+                // ' then space → ', ' then a → á) and IMEs compose; raw key
+                // events alone carry no character for a dead key.
+                hardwareKeyboardOnly: false,
                 onKeyEvent: (_, e) => handleGlobalKey(widget.state, e),
                 onSecondaryTapUp: (d, _) => _contextMenu(d),
               ),
