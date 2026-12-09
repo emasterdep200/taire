@@ -278,10 +278,22 @@ func (s *Server) onOutput(id uint32, data []byte) {
 	}
 }
 
+// onMeta runs inside the recorder's Feed, with the pane locked. Many shells
+// (bash outside VTE) never report their cwd, but their prompt retitles the
+// pane after a cd: read the live process cwd then, so the UI saves the session
+// where the user is. Off this goroutine: on macOS it runs lsof.
 func (s *Server) onMeta(id uint32, m history.PaneMeta) {
-	if c := s.current(); c != nil {
-		s.sendJSON(c, map[string]any{"ev": "pane_meta", "paneId": id, "title": m.Title, "cwd": m.Cwd})
+	c := s.current()
+	if c == nil {
+		return
 	}
+	go func() {
+		cwd := s.ptys.Cwd(id)
+		if cwd == "" {
+			cwd = m.Cwd
+		}
+		s.sendJSON(c, map[string]any{"ev": "pane_meta", "paneId": id, "title": m.Title, "cwd": cwd})
+	}()
 }
 
 func (s *Server) onExit(id uint32, code int) {

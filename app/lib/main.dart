@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:ui' show AppExitResponse;
 
 import 'l10n.dart';
 import 'shortcuts.dart';
@@ -42,9 +43,17 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final state = AppState();
 
+  /// Saves the session before the window closes, with each shell's live
+  /// folder: many shells never report a cd, so nothing else would.
+  late final _lifecycle = AppLifecycleListener(onExitRequested: () async {
+    await state.saveNow().timeout(const Duration(seconds: 2), onTimeout: () {});
+    return AppExitResponse.exit;
+  });
+
   @override
   void initState() {
     super.initState();
+    _lifecycle;
     state.notice.addListener(_showNotice);
     state.libraryRequests.addListener(_openLibrary);
     state.helpRequests.addListener(_openHelp);
@@ -85,6 +94,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     state.notice.removeListener(_showNotice);
     state.helpRequests.removeListener(_openHelp);
     state.libraryRequests.removeListener(_openLibrary);

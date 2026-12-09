@@ -268,6 +268,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> saveNow() async {
     _saveTimer?.cancel();
+    if (!_ready) return; // still restoring: saving now would drop the session
     final data = [
       for (final ws in workspaces)
         if (ws.root != null) _workspaceJson(ws)
@@ -630,6 +631,7 @@ class AppState extends ChangeNotifier {
     if (ws == null || ws.root == null) return;
     try {
       await daemon.librarySave(LibraryKind.workspace, name.trim(), [_workspaceJson(ws)]);
+      await saveNow(); // the session too: reopening Taire must use these folders
       notice.value = tr('Workspace guardado: {name}', {'name': name.trim()});
     } catch (e) {
       notice.value = tr('No se pudo guardar el workspace: {error}', {'error': e});
@@ -646,6 +648,7 @@ class AppState extends ChangeNotifier {
         [for (final ws in workspaces) if (ws.root != null) _workspaceJson(ws)],
         activeIndex: activeIndex,
       );
+      await saveNow();
       _setCurrentSpace(n);
       notice.value = tr('Global space guardado: {name}', {'name': n});
     } catch (e) {

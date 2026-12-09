@@ -118,6 +118,8 @@ func TestRejectsBadToken(t *testing.T) {
 
 func TestEndToEnd(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
+	// Like Taire's own panes: no VTE, so bash never reports its cwd (OSC 7).
+	t.Setenv("VTE_VERSION", "")
 	store, err := history.Open(filepath.Join(t.TempDir(), "h.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +147,13 @@ func TestEndToEnd(t *testing.T) {
 	c.waitOutput(pane, "rpc-ok")
 
 	c.call(map[string]any{"id": 10, "op": "log", "paneId": pane, "kind": "user_text", "text": "echo rpc-ok"})
-	c.ws.Write(c.ctx, websocket.MessageBinary, append(binary.BigEndian.AppendUint32(nil, pane), "cd /usr\n"...))
+	// A cd the shell never reports: the prompt only retitles the pane, and the
+	// UI must still learn the new folder, or it saves the session where it began.
+	c.ws.Write(c.ctx, websocket.MessageBinary, append(binary.BigEndian.AppendUint32(nil, pane),
+		"cd /usr; printf '\\033]0;en usr\\007'\n"...))
+	if runtime.GOOS == "linux" {
+		c.next(func(m map[string]any) bool { return m["ev"] == "pane_meta" && m["cwd"] == "/usr" })
+	}
 	time.Sleep(300 * time.Millisecond)
 
 	// Layout is annotated with the shell's cwd (from OSC 7, bash only) and survives a reload.
