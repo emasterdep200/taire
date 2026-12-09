@@ -52,4 +52,61 @@ void main() {
     expect(t.cursor.isFaint, isFalse);
     expect(t.cursor.isItalis, isFalse);
   });
+
+  // Redraws of Bubble Tea v2 apps (Antigravity CLI) move the cursor with these;
+  // before, the next cells, typed text included, landed in the wrong place.
+  group('cursor moves the package lacks', () {
+    Terminal feed(String out, {int width = 40}) {
+      final t = Terminal()..resize(width, 5);
+      writeToTerminal(t, CsiSanitizer().process(out));
+      return t;
+    }
+
+    String row(Terminal t, int y) {
+      final line = t.buffer.lines[t.buffer.scrollBack + y];
+      final b = StringBuffer();
+      for (var x = 0; x < t.viewWidth; x++) {
+        final cp = line.getCodePoint(x);
+        b.writeCharCode(cp == 0 ? 0x20 : cp);
+      }
+      return b.toString().trimRight();
+    }
+
+    test('backward tab goes to the previous tab stops', () {
+      final t = feed('hay ○ >        Ran Gemini    ⣿\x1b[2Z');
+      expect(t.buffer.cursorX, 16);
+      expect(feed('abcdefghij\x1b[Z').buffer.cursorX, 8);
+      expect(feed('ab\x1b[3Z').buffer.cursorX, 0);
+    });
+
+    test('backward tab split across chunks', () {
+      final t = Terminal()..resize(40, 5);
+      final s = CsiSanitizer();
+      for (final c in ['abcdefghij\x1b', '[', '2', 'Zx']) {
+        writeToTerminal(t, s.process(c));
+      }
+      expect(row(t, 0), 'xbcdefghij');
+    });
+
+    test('a tab with no stop left stops at the last column', () {
+      final t = feed('automatico\t\t\ta', width: 30);
+      expect(row(t, 0), 'automatico                   a');
+      expect(row(t, 1), '');
+      // Tabs that do reach a stop are left to the package.
+      expect(row(feed('a\tb'), 0), 'a       b');
+    });
+
+    test('forward tab, HPA, HPR and VPR move the cursor', () {
+      expect(feed('ab\x1b[2I').buffer.cursorX, 16);
+      expect(feed('ab\x1b[12`').buffer.cursorX, 11);
+      expect(feed('ab\x1b[3a').buffer.cursorX, 5);
+      expect(feed('ab\x1b[2e').buffer.cursorY, 2);
+    });
+
+    test('erase to cursor includes the cursor cell', () {
+      expect(row(feed('abcdef\x1b[3D\x1b[1K'), 0), '    ef');
+      final t = feed('abcdef\r\nxyz\x1b[D\x1b[1J');
+      expect([row(t, 0), row(t, 1)], ['', '']);
+    });
+  });
 }

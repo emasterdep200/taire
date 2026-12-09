@@ -1,3 +1,5 @@
+import 'package:xterm/xterm.dart';
+
 /// Rewrites CSI sequences that xterm 4.0.0 misreads before they reach it.
 ///
 /// The package's parser ignores private prefixes and colons, so:
@@ -7,7 +9,13 @@
 ///  * colon sub-parameters (`CSI 4:3 m`, `CSI 38:2::r:g:b m`) were glued into
 ///    one number (`43` → yellow background);
 ///  * the unsupported underline colour (`CSI 58;2;r;g;b m`) let its arguments
-///    be read as styles (2 faint, 3 italic, 4 underline…).
+///    be read as styles (2 faint, 3 italic, 4 underline…);
+///  * cursor moves it lacks (CHT `CSI n I`, HPA ``CSI n ` ``, HPR `CSI n a`,
+///    VPR `CSI n e`) were ignored, so whatever came next landed in the wrong
+///    cell. They become tabs, CHA, CUF and CUD. Backward tab (CBT `CSI n Z`)
+///    needs the cursor column, so [writeToTerminal] handles it;
+///  * erasing up to the cursor (`CSI 1 K`, `CSI 1 J`) left the cursor's own
+///    cell, so a stray character stayed behind: ECH erases it too.
 ///
 /// Output is streamed, so a sequence split across chunks is held back until
 /// it is complete.
@@ -83,6 +91,18 @@ class CsiSanitizer {
     if (body.isNotEmpty && '<=>?'.contains(body[0])) {
       return (_allowedPrefixed[body[0]]?.contains(fin) ?? false) ? null : '';
     }
+    switch (fin) {
+      case 'I':
+        return '\t' * _count(body);
+      case '`':
+        return '\x1b[${body}G';
+      case 'a':
+        return '\x1b[${body}C';
+      case 'e':
+        return '\x1b[${body}B';
+      case 'K' || 'J' when body == '1':
+        return '\x1b[1$fin\x1b[X';
+    }
     if (fin != 'm' || body.isEmpty) return null;
     final params = _sgr(body);
     if (params == body) return null;
@@ -147,4 +167,47 @@ class CsiSanitizer {
   }
 
   static String _num(String v) => v.isEmpty ? '0' : v;
+
+  /// Repeat count of a cursor sequence: missing or 0 means 1.
+  static int _count(String body) {
+    final n = int.tryParse(body) ?? 1;
+    return n < 1 ? 1 : n;
+  }
+}
+
+final _cursorFixes = RegExp(r'\x1b\[(\d*)Z|\t');
+
+/// Writes output already passed through [CsiSanitizer] to [terminal], fixing
+/// two tab moves xterm 4.0.0 gets wrong. Bubble Tea v2 apps (Antigravity,
+/// Crush…) use both to move the cursor while redrawing, so their next cells,
+/// typed text included, landed in the wrong place until a full redraw:
+///  * backward tab (CBT `CSI n Z`) was ignored;
+///  * a tab with no stop left put the cursor past the last column, so the
+///    next character wrapped to the line below instead of landing there.
+/// Both become an absolute move (CHA). Tab stops are every 8 columns, the
+/// default the package keeps and those apps set.
+void writeToTerminal(Terminal terminal, String clean) {
+  var last = 0;
+  for (final m in _cursorFixes.allMatches(clean)) {
+    // The cursor position is needed: flush what comes before.
+    if (m.start > last) terminal.write(clean.substring(last, m.start));
+    last = m.start;
+    final x = terminal.buffer.cursorX;
+    if (m[0] == '\t') {
+      if (x ~/ 8 * 8 + 8 < terminal.viewWidth) continue; // the package is right
+      terminal.write('\x1b[${terminal.viewWidth}G');
+    } else {
+      var to = x;
+      for (var n = CsiSanitizer._count(m[1]!); n > 0 && to > 0; n--) {
+        to = (to - 1) ~/ 8 * 8;
+      }
+      terminal.write('\x1b[${to + 1}G');
+    }
+    last = m.end;
+  }
+  if (last == 0) {
+    terminal.write(clean);
+  } else if (last < clean.length) {
+    terminal.write(clean.substring(last));
+  }
 }

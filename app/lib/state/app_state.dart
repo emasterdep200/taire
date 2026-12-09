@@ -25,7 +25,7 @@ class _TerminalSink implements Sink<String> {
   @override
   void add(String data) {
     final clean = _sanitizer.process(data);
-    if (clean.isNotEmpty) terminal.write(clean);
+    if (clean.isNotEmpty) writeToTerminal(terminal, clean);
   }
   @override
   void close() {}
