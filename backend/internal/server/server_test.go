@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -167,7 +168,11 @@ func TestEndToEnd(t *testing.T) {
 	}
 	entry := entries[0].(map[string]any)
 	saved := entry["workspaces"].([]any)[0].(map[string]any)["layout"].(map[string]any)
-	if saved["cwd"] == nil {
+	// The shell never reported OSC 7 here: the cwd must come from the live
+	// process, so a workspace reopens where the user cd'd, not where it began.
+	if wantCwd := "/usr"; runtime.GOOS == "linux" && saved["cwd"] != wantCwd {
+		t.Fatalf("library layout cwd = %v, want %s", saved["cwd"], wantCwd)
+	} else if saved["cwd"] == nil {
 		t.Fatalf("library layout not annotated with cwd: %v", saved)
 	}
 	c.call(map[string]any{"id": 22, "op": "library.delete", "entryId": entry["id"]})
