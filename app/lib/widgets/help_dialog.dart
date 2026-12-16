@@ -241,7 +241,8 @@ class _StatusTab extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
           tr('Todo funciona sin conexión: la voz, el historial y los espacios se quedan en este '
-          'equipo. Al cerrar Taire se cierran también sus terminales.'),
+          'equipo. Al cerrar Taire se cierran también sus terminales; si hay procesos en '
+              'ejecución, pregunta antes.'),
           style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],

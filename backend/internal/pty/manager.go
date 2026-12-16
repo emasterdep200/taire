@@ -236,6 +236,33 @@ func (m *Manager) Cwd(id uint32) string {
 	return processCwd(pn.cmd.Process.Pid)
 }
 
+// Running returns the names of the programs alive in each pane besides its
+// shell, in the foreground or not. Idle panes are left out.
+func (m *Manager) Running() (map[uint32][]string, error) {
+	m.mu.Lock()
+	paneOf := map[int]uint32{}
+	shells := make([]int, 0, len(m.panes))
+	for id, pn := range m.panes {
+		if pn.cmd.Process != nil {
+			paneOf[pn.cmd.Process.Pid] = id
+			shells = append(shells, pn.cmd.Process.Pid)
+		}
+	}
+	m.mu.Unlock()
+	if len(shells) == 0 {
+		return nil, nil
+	}
+	byShell, err := childProcesses(shells)
+	if err != nil {
+		return nil, err
+	}
+	res := map[uint32][]string{}
+	for pid, names := range byShell {
+		res[paneOf[pid]] = names
+	}
+	return res, nil
+}
+
 func resolveCwd(cwd string) string {
 	if cwd != "" {
 		if st, err := os.Stat(cwd); err == nil && st.IsDir() {

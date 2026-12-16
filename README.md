@@ -92,6 +92,8 @@ un vistazo, y se guarda con la sesión, los workspaces y los global spaces.
   workspaces propios, en blanco. Comparten historial, ajustes y espacios guardados.
 - La sesión que se reabre al iniciar es la de la primera ventana; las demás no la tocan. Para
   conservar lo de otra ventana, guárdalo como workspace o global space.
+- Al cerrar una ventana con procesos en ejecución (en primer o segundo plano, en cualquiera de sus
+  workspaces), Taire los lista y pregunta antes de cerrarla.
 - **Imán** (`Ctrl+Shift+D`): al soltar una ventana junto a otra quedan pegadas y, al cambiar el
   tamaño de una, la otra se ajusta. Arrastra una lejos para separarlas. `Ctrl+Shift+G` las reparte
   lado a lado en la pantalla.

@@ -190,3 +190,47 @@ func TestCwdFollowsShell(t *testing.T) {
 		t.Fatalf("Cwd = %q, want %q", got, dir)
 	}
 }
+
+func TestRunningListsJobsNotTheShell(t *testing.T) {
+	r := newRecorder()
+	m := NewManager(r.output, r.exit)
+	defer m.CloseAll()
+	idle, _ := m.Spawn(shOpts())
+	busy, _ := m.Spawn(shOpts())
+	m.Write(idle, []byte("echo listo-$((40+2))\n"))
+	r.waitFor(t, idle, "listo-42")
+	m.Write(busy, []byte("sleep 5 & echo listo-$((40+2))\n"))
+	r.waitFor(t, busy, "listo-42")
+	m.Write(busy, []byte("cat | cat\n"))
+
+	want := []string{"cat", "sleep"}
+	var got map[uint32][]string
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		var err error
+		if got, err = m.Running(); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(got[busy])
+		if slices.Equal(got[busy], want) {
+			break
+		}
+	}
+	if len(got) != 1 || !slices.Equal(got[busy], want) {
+		t.Fatalf("Running = %v, want only pane %d: %v", got, busy, want)
+	}
+}
+
+func TestParsePs(t *testing.T) {
+	out := `  10    10 ttys001  Ss   -zsh
+  11    10 ttys001  S    helper
+  20    20 ttys001  S+   /usr/local/bin/node
+  21    20 ttys001  S+   /bin/cat
+  30    30 ttys001  Z    (gone)
+  40    40 ttys002  S+   /usr/bin/vim
+  50    50 ??       Ss   /sbin/launchd
+`
+	got := parsePs(out, []int{10, 50})
+	if len(got) != 1 || !slices.Equal(got[10], []string{"node"}) {
+		t.Fatalf("parsePs = %v", got)
+	}
+}

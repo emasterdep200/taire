@@ -5,6 +5,7 @@ import 'l10n.dart';
 import 'shortcuts.dart';
 import 'state/app_state.dart';
 import 'theme/themes.dart';
+import 'widgets/close_dialog.dart';
 import 'widgets/floating_composer.dart';
 import 'widgets/help_dialog.dart';
 import 'widgets/history_drawer.dart';
@@ -50,15 +51,30 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late final state = AppState(extraWindow: widget.extraWindow, startCwd: widget.startCwd);
 
-  /// Saves the session before the window closes, with each shell's live
-  /// folder: many shells never report a cd, so nothing else would.
+  /// Asks first if something is running, then saves the session with each
+  /// shell's live folder: many shells never report a cd, so nothing else would.
   late final _lifecycle = AppLifecycleListener(
     onResume: state.syncMagnet,
     onExitRequested: () async {
+      if (!await _confirmClose()) return AppExitResponse.cancel;
       await state.saveNow().timeout(const Duration(seconds: 2), onTimeout: () {});
       return AppExitResponse.exit;
     },
   );
+
+  bool _closing = false;
+
+  Future<bool> _confirmClose() async {
+    if (_closing) return false; // already asking
+    _closing = true;
+    try {
+      final jobs = await state.runningJobs();
+      if (!mounted || (jobs != null && jobs.isEmpty)) return true;
+      return await confirmCloseWindow(context, jobs);
+    } finally {
+      _closing = false;
+    }
+  }
 
   @override
   void initState() {

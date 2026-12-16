@@ -17,6 +17,7 @@ import '../services/tts_reader.dart';
 import '../theme/themes.dart';
 import '../services/wheel_mouse_handler.dart';
 import '../services/window_magnet.dart';
+import '../widgets/close_dialog.dart' show PaneJobs;
 
 const kScrollbackLines = 10000;
 
@@ -313,6 +314,26 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- windows ----
+
+  /// What closing the window would end, by pane; null when it can't be told.
+  Future<List<PaneJobs>?> runningJobs() async {
+    if (fatalError != null) return const []; // no daemon, no shells
+    try {
+      final running = await daemon.running().timeout(const Duration(seconds: 3));
+      return [
+        for (final ws in workspaces)
+          for (final id in ws.paneIds)
+            if (running[id] case final names?)
+              (
+                where: '${ws.name} · ${sessions[id]?.name.value ?? sessions[id]?.title.value ?? id}',
+                names: names,
+              ),
+      ];
+    } catch (e) {
+      debugPrint('running processes: $e');
+      return null;
+    }
+  }
 
   /// Opens another Taire: a separate process with its own shells, blank, in the
   /// active pane's folder.

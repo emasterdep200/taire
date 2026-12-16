@@ -442,12 +442,22 @@ const enStrings = <String, String>{
       'Dictation (whisper)',
   'Voces (Piper)':
       'Voices (Piper)',
-  'Todo funciona sin conexión: la voz, el historial y los espacios se quedan en este equipo. Al cerrar Taire se cierran también sus terminales.':
-      'Everything works offline: voice, history and spaces stay on this computer. Closing Taire also closes its terminals.',
+  'Todo funciona sin conexión: la voz, el historial y los espacios se quedan en este equipo. Al cerrar Taire se cierran también sus terminales; si hay procesos en ejecución, pregunta antes.':
+      'Everything works offline: voice, history and spaces stay on this computer. Closing Taire also closes its terminals; if processes are running, it asks first.',
   'Recursos de la voz':
       'Voice resources',
   'El micrófono solo se abre mientras dictas. Whisper se carga al empezar a dictar y se apaga tras 10 min sin uso (configurable en los ajustes); Piper se carga al leer la primera frase y se apaga tras 2 min sin leer. Mientras no usas la voz no consumen CPU ni memoria; la salida de audio también se libera a los pocos segundos.':
       'The microphone only opens while you dictate. Whisper loads when you start dictating and shuts down after 10 min unused (configurable in the settings); Piper loads with the first sentence it reads and shuts down after 2 min without reading. While you are not using voice they take no CPU or memory; the audio output is also released after a few seconds.',
+
+  // Closing a window
+  '¿Cerrar esta ventana?':
+      'Close this window?',
+  'Hay procesos en ejecución que terminarán al cerrar:':
+      'These running processes will end when it closes:',
+  'No se pudo comprobar si hay procesos en ejecución. Si los hay, terminarán al cerrar.':
+      'Could not check for running processes. If there are any, they will end when it closes.',
+  'Cerrar ventana':
+      'Close window',
 
   // Windows and magnet
   'Nueva ventana independiente, en blanco':

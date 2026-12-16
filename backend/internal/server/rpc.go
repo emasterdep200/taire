@@ -63,6 +63,8 @@ func (s *Server) handle(req request) map[string]any {
 		err = s.ptys.Close(req.PaneID)
 	case "list":
 		resp["panes"] = s.ptys.IDs()
+	case "running":
+		resp["running"], err = s.ptys.Running()
 
 	case "log":
 		// Records what the user sent (composer text, dictation) without touching the PTY.

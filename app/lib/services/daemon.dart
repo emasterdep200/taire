@@ -141,6 +141,13 @@ class DaemonClient {
   Future<void> resize(int paneId, int cols, int rows) =>
       call('resize', {'paneId': paneId, 'cols': cols, 'rows': rows});
 
+  /// Programs alive in each pane besides its shell; idle panes are left out.
+  Future<Map<int, List<String>>> running() async {
+    final r = await call('running');
+    return (r['running'] as Map? ?? const {})
+        .map((k, v) => MapEntry(int.parse(k as String), (v as List).cast<String>()));
+  }
+
   Future<void> close(int paneId) => call('close', {'paneId': paneId});
 
   // ---- speech-to-text ----
