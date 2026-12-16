@@ -37,6 +37,7 @@ class WindowMagnet {
   WindowFrame? _expected;
   Timer? _expectedTimer;
   Timer? _snapTimer;
+  Timer? _cascadeTimer;
 
   Future<void> start() async {
     channel.setMethodCallHandler((call) async {
@@ -141,16 +142,25 @@ class WindowMagnet {
   }
 
   /// Moves this window off another one it exactly covers (desktops that center
-  /// new windows), so opening it is noticeable.
+  /// new windows), so opening it is noticeable. Keeps looking for a moment, in
+  /// the background: the desktop places the window some time after we start.
   Future<void> cascade() async {
-    final own = _last;
-    if (!supported.value || own == null || !own.normal) return;
-    if (!(await peers()).any((p) => p.sameRect(own, tolerance: joinTolerance))) return;
-    const step = 48;
-    final target = own.withEdges(
-        left: own.left + step, top: own.top + step, right: own.right + step, bottom: own.bottom + step);
-    _expect(target);
-    await _setFrame(target);
+    if (supported.value) unawaited(_cascade(20));
+  }
+
+  Future<void> _cascade(int tries) async {
+    final own = await channel.invokeMapMethod<Object?, Object?>('self');
+    final others = await peers();
+    if (own == null || others.isEmpty) return;
+    final me = WindowFrame.fromMap(own);
+    if (me.normal && others.any((p) => p.sameRect(me, tolerance: joinTolerance))) {
+      const step = 48;
+      final target = me.withEdges(
+          left: me.left + step, top: me.top + step, right: me.right + step, bottom: me.bottom + step);
+      _expect(target);
+      await _setFrame(target);
+    }
+    if (tries > 1) _cascadeTimer = Timer(const Duration(milliseconds: 100), () => _cascade(tries - 1));
   }
 
   /// Puts every Taire window of this desktop in equal columns. False if this is
@@ -196,6 +206,7 @@ class WindowMagnet {
     _quietTimer?.cancel();
     _expectedTimer?.cancel();
     _snapTimer?.cancel();
+    _cascadeTimer?.cancel();
     channel.setMethodCallHandler(null);
     supported.dispose();
   }
