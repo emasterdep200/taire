@@ -32,6 +32,26 @@ case "${GPU:-}" in
   vulkan) flags+=(-DGGML_VULKAN=ON) ;;
   cuda)   flags+=(-DGGML_CUDA=ON) ;;
 esac
+# Use a matching C/C++ compiler pair. On some distros `cc` is GCC while `c++`
+# points to clang++ (e.g. clang installed without g++): ggml then detects Clang
+# and passes Clang-only warnings (-Wunreachable-code-break) to GCC, which fails.
+if [[ -z "${CC:-}" && -z "${CXX:-}" ]]; then
+  if command -v clang >/dev/null && command -v clang++ >/dev/null; then
+    CC=clang; CXX=clang++
+  elif command -v gcc >/dev/null && command -v g++ >/dev/null; then
+    CC=gcc; CXX=g++
+  fi
+fi
+if [[ -n "${CC:-}" && -n "${CXX:-}" ]]; then
+  CC="$(command -v "$CC")"; CXX="$(command -v "$CXX")"
+  flags+=(-DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX")
+  # A cache configured with other compilers can't be switched in place.
+  cache="$SRC/build/CMakeCache.txt"
+  if [[ -f "$cache" ]] && ! { grep -qx "CMAKE_C_COMPILER:[A-Z]*=$CC" "$cache" &&
+                               grep -qx "CMAKE_CXX_COMPILER:[A-Z]*=$CXX" "$cache"; }; then
+    rm -rf "$SRC/build"
+  fi
+fi
 cmake -S "$SRC" -B "$SRC/build" "${flags[@]}"
 cmake --build "$SRC/build" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" --target whisper-server
 install -m 755 "$SRC/build/bin/whisper-server" "$BIN_DIR/whisper-server"

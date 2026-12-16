@@ -190,8 +190,11 @@ func (c *Config) resolve() {
 // findModel prefers multilingual models in a sensible size order.
 func findModel(dir string) string {
 	prefs := []string{
-		"ggml-small-q5_1.bin", "ggml-small.bin", "ggml-large-v3-turbo-q5_0.bin",
-		"ggml-medium-q5_0.bin", "ggml-base-q5_1.bin", "ggml-base.bin",
+		// Most accurate first: 'make stt' only downloads small by default, so a
+		// bigger model present was fetched on purpose (MODEL=...) and should win.
+		"ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo.bin",
+		"ggml-medium-q5_0.bin", "ggml-small-q5_1.bin", "ggml-small.bin",
+		"ggml-base-q5_1.bin", "ggml-base.bin",
 	}
 	for _, p := range prefs {
 		if f := filepath.Join(dir, p); fileExists(f) {
