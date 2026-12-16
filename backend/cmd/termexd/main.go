@@ -35,6 +35,7 @@ func main() {
 	detach := flag.Bool("detach", false, "keep running when stdin closes")
 	dbPath := flag.String("db", "", "history database path (default: per-user data dir)")
 	noHistory := flag.Bool("no-history", false, "disable SQLite history")
+	newWindow := flag.Bool("new-window", false, "extra window: start blank and leave the saved session alone")
 	retainDays := flag.Int("retain-days", 90, "delete history older than this many days (0 = keep forever)")
 	cfgPath := flag.String("config", "", "settings file (default: <UserConfigDir>/terminal-ex/config.json)")
 	noSTT := flag.Bool("no-stt", false, "disable speech-to-text")
@@ -63,7 +64,11 @@ func main() {
 				log.Fatal(err)
 			}
 		}
-		if store, err = history.Open(path); err != nil {
+		open := history.Open
+		if *newWindow {
+			open = history.OpenSecondary
+		}
+		if store, err = open(path); err != nil {
 			log.Fatalf("history: %v", err)
 		}
 		if *retainDays > 0 {

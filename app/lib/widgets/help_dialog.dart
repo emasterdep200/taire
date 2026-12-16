@@ -25,6 +25,11 @@ const _shortcuts = <(String, List<(String, String)>)>[
     ('Ctrl+1 … 9', 'Ir al workspace 1 … 9'),
     ('Ctrl+Shift+O', 'Abrir un workspace o global space guardado'),
   ]),
+  ('Ventanas', [
+    ('Ctrl+Shift+N', 'Nueva ventana independiente, en blanco'),
+    ('Ctrl+Shift+D', 'Imán entre ventanas: activar / desactivar'),
+    ('Ctrl+Shift+G', 'Juntar las ventanas lado a lado'),
+  ]),
   ('Composer e historial', [
     ('Ctrl+Shift+K', 'Saltar entre el composer y el panel'),
     ('Ctrl+Shift+J', 'Mostrar / ocultar el composer'),
@@ -38,7 +43,7 @@ const _shortcuts = <(String, List<(String, String)>)>[
     ('Esc', 'Cancelar el dictado'),
     ('Ctrl+Shift+S', 'Lectura en voz alta: activar / desactivar'),
     ('Ctrl+Shift+P', 'Pausar / reanudar la lectura'),
-    ('Ctrl+Shift+N', 'Saltar a la siguiente frase'),
+    ('Ctrl+Shift+M', 'Saltar a la siguiente frase'),
     ('Ctrl+Shift+X · Esc Esc', 'Detener la lectura'),
   ]),
   ('Ayuda', [
@@ -138,6 +143,12 @@ class _GuideTab extends StatelessWidget {
                 'Doble clic en una pestaña o en la cabecera de un panel para renombrarlo (Enter '
                 'guarda, Esc cancela); clic derecho para más opciones. Los workspaces que no ves '
                 'siguen corriendo en segundo plano.'),
+        _Topic(Icons.open_in_new, 'Ventanas e imán',
+            'Ctrl+Shift+N abre otro Taire, separado y en blanco, con sus propios workspaces. La '
+                'sesión que se reabre al iniciar es la de la primera ventana; para conservar lo de '
+                'otra, guárdalo desde el menú Espacios. Con el imán activado, suelta una ventana '
+                'junto a otra y quedan pegadas: al cambiar el tamaño de una, la otra se ajusta. '
+                'Para separarlas, arrastra una lejos. El imán funciona en Linux.'),
         _Topic(Icons.edit_note, 'Composer',
             'La barra de abajo sirve para escribir o dictar comandos y prompts largos con '
                 'comodidad. Enter los envía al panel activo (el de borde resaltado), como si los '

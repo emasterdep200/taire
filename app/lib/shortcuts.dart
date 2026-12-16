@@ -27,6 +27,8 @@ final terminalShortcuts = <ShortcutActivator, Intent>{
 ///   Ctrl+Shift+W       close pane
 ///   Ctrl+Shift+T       new workspace · Ctrl+Shift+R rename it
 ///   Ctrl+Shift+L       rename the active pane
+///   Ctrl+Shift+N       new separate window · Ctrl+Shift+D window magnet
+///   Ctrl+Shift+G       put the windows side by side
 ///   Ctrl+Shift+O       library: open a saved workspace / global space
 ///   F1 / Ctrl+Shift+I  help
 ///   Ctrl+1..9          switch workspace
@@ -37,7 +39,7 @@ final terminalShortcuts = <ShortcutActivator, Intent>{
 ///   Ctrl+Space         dictate: hold to talk, tap to start/stop
 ///   Esc                cancel dictation (while recording/transcribing)
 ///   Ctrl+Shift+S       read aloud on/off
-///   Ctrl+Shift+P       pause/resume reading · Ctrl+Shift+N next sentence
+///   Ctrl+Shift+P       pause/resume reading · Ctrl+Shift+M next sentence
 ///   Ctrl+Shift+X or Esc Esc   stop reading
 KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
   final key = event.logicalKey;
@@ -94,7 +96,10 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
       LogicalKeyboardKey.keyF => state.toggleHistory,
       LogicalKeyboardKey.keyS => state.toggleTts,
       LogicalKeyboardKey.keyX => state.ttsStopAll,
-      LogicalKeyboardKey.keyN => state.ttsSkip,
+      LogicalKeyboardKey.keyM => state.ttsSkip,
+      LogicalKeyboardKey.keyN => state.newWindow,
+      LogicalKeyboardKey.keyD => state.toggleMagnet,
+      LogicalKeyboardKey.keyG => state.joinWindows,
       LogicalKeyboardKey.keyP => state.ttsTogglePause,
       _ => null,
     };

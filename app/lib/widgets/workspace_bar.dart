@@ -38,6 +38,7 @@ class WorkspaceBar extends StatelessWidget {
             ),
           ),
           _SpacesMenu(state: state),
+          _WindowsMenu(state: state),
           _Action(Icons.vertical_split, tr('Dividir lado a lado (Ctrl+Shift+H)'),
               () => state.split(SplitAxis.horizontal)),
           _Action(Icons.horizontal_split, tr('Dividir arriba/abajo (Ctrl+Shift+E)'),
@@ -190,6 +191,54 @@ class _SpacesMenu extends StatelessWidget {
 
   static TextStyle _section(ColorScheme scheme) =>
       TextStyle(fontSize: 10, letterSpacing: 1.2, color: scheme.outline, fontWeight: FontWeight.w600);
+}
+
+/// Separate windows and the magnet between them.
+class _WindowsMenu extends StatelessWidget {
+  const _WindowsMenu({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final magnet = state.magnet;
+    return PopupMenuButton<VoidCallback>(
+      tooltip: tr('Ventanas: abrir otra e imán'),
+      position: PopupMenuPosition.under,
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+            value: state.newWindow,
+            child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.open_in_new),
+                title: Text(tr('Nueva ventana en blanco')),
+                trailing: const Text('Ctrl+Shift+N'))),
+        if (magnet.supported.value) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+              value: state.toggleMagnet,
+              child: ListTile(
+                  dense: true,
+                  leading: Icon(magnet.enabled ? Icons.check_box : Icons.check_box_outline_blank),
+                  title: Text(tr('Imán entre ventanas')),
+                  trailing: const Text('Ctrl+Shift+D'))),
+          PopupMenuItem(
+              value: state.joinWindows,
+              child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.splitscreen),
+                  title: Text(tr('Juntar lado a lado')),
+                  trailing: const Text('Ctrl+Shift+G'))),
+        ],
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Icon(Icons.open_in_new,
+            size: 18, color: magnet.enabled ? scheme.primary : scheme.onSurfaceVariant),
+      ),
+    );
+  }
 }
 
 /// Interface language: Español / English.

@@ -212,3 +212,68 @@ func TestLibraryRoundTrip(t *testing.T) {
 		t.Fatalf("not deleted: %+v", got)
 	}
 }
+
+func TestSecondWindowLeavesSessionAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "h.db")
+	open := func(f func(string) (*Store, error)) *Store {
+		t.Helper()
+		s, err := f(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	names := func(s *Store) string {
+		t.Helper()
+		ws, _, err := s.LoadWorkspaces()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := ""
+		for _, w := range ws {
+			out += w.Name
+		}
+		return out
+	}
+	layout := json.RawMessage(`{"type":"pane","paneId":1}`)
+	first := open(Open)
+	if first.Secondary() {
+		t.Fatal("the first window must own the session")
+	}
+	if err := first.SaveWorkspaces([]WorkspaceRecord{{ID: 1, Name: "A", Layout: layout}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	quiet, _ := first.NewPane(1, 1, "") // no output yet
+
+	// Opened again while the first runs, or explicitly as a new window.
+	for i, f := range []func(string) (*Store, error){Open, OpenSecondary} {
+		s := open(f)
+		if !s.Secondary() || names(s) != "" {
+			t.Fatalf("window %d must start blank", i)
+		}
+		s.Prune(24 * time.Hour)
+		id := int64(1000 + i)
+		if err := s.SaveWorkspaces([]WorkspaceRecord{{ID: id, Name: "B", Layout: layout}}, 0); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := s.NewPane(id, 1, "")
+		s.Enqueue(Event{WorkspaceID: id, PaneID: p, Kind: KindUserText, Content: "hola"})
+		s.Flush()
+		if r := search(t, s, Query{WorkspaceID: id}); len(r) != 1 || r[0].WorkspaceName != "B" {
+			t.Fatalf("history of window %d: %+v", i, r)
+		}
+		s.Close()
+	}
+	first.Enqueue(Event{WorkspaceID: 1, PaneID: quiet, Kind: KindUserText, Content: "sigo"})
+	first.Flush()
+	if len(search(t, first, Query{WorkspaceID: 1})) != 1 {
+		t.Fatal("the other window pruned a live pane")
+	}
+	first.Close()
+
+	again := open(Open)
+	defer again.Close()
+	if again.Secondary() || names(again) != "A" {
+		t.Fatalf("session after both closed: %q", names(again))
+	}
+}

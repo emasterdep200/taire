@@ -120,6 +120,9 @@ type Store struct {
 	// which closes the channel. Senders take it shared.
 	sendMu sync.RWMutex
 	closed bool
+
+	// session holds the main-window lock; nil in an extra window.
+	session *sessionLock
 }
 
 // DefaultPath returns the per-user database location.
@@ -127,8 +130,15 @@ func DefaultPath() (string, error) {
 	return filepath.Join(config.DataDir(), "history.db"), nil
 }
 
-// Open opens (creating if needed) the database at path.
-func Open(path string) (*Store, error) {
+// Open opens (creating if needed) the database at path. The first process to
+// open it owns the saved session; while it runs, later ones are extra windows
+// (see Secondary).
+func Open(path string) (*Store, error) { return open(path, true) }
+
+// OpenSecondary opens the database as an extra window, never owning the session.
+func OpenSecondary(path string) (*Store, error) { return open(path, false) }
+
+func open(path string, claim bool) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
@@ -144,10 +154,14 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("history: schema: %w", err)
 	}
-	// Panes left open by a crash are closed now.
-	db.Exec(`UPDATE panes SET closed_at = ? WHERE closed_at IS NULL`, nowMs())
-
 	s := &Store{db: db, jobs: make(chan job, queueSize), done: make(chan struct{})}
+	if claim {
+		s.session = claimSession(path + ".lock")
+	}
+	if !s.Secondary() {
+		// Panes left open by a crash are closed now.
+		db.Exec(`UPDATE panes SET closed_at = ? WHERE closed_at IS NULL`, nowMs())
+	}
 	go s.writer()
 	return s, nil
 }
@@ -163,7 +177,9 @@ func (s *Store) Close() error {
 	close(s.jobs)
 	s.sendMu.Unlock()
 	<-s.done
-	return s.db.Close()
+	err := s.db.Close()
+	s.session.release() // last: the next window may restore what we just saved
+	return err
 }
 
 // Dropped reports events discarded because the queue was full.
@@ -318,7 +334,8 @@ type WorkspaceRecord struct {
 }
 
 // SaveWorkspaces replaces the set of open workspaces (missing ones are soft-deleted
-// so their history keeps its name).
+// so their history keeps its name). An extra window only records its names: the
+// saved session belongs to the main window.
 func (s *Store) SaveWorkspaces(ws []WorkspaceRecord, activeIndex int) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -326,21 +343,27 @@ func (s *Store) SaveWorkspaces(ws []WorkspaceRecord, activeIndex int) error {
 	}
 	defer tx.Rollback()
 	now := nowMs()
-	if _, err := tx.Exec(`UPDATE workspaces SET deleted_at = ? WHERE deleted_at IS NULL`, now); err != nil {
+	var deletedAt any // NULL: part of the session to restore
+	if s.Secondary() {
+		deletedAt = now
+	} else if _, err := tx.Exec(`UPDATE workspaces SET deleted_at = ? WHERE deleted_at IS NULL`, now); err != nil {
 		return err
 	}
 	for i, w := range ws {
 		if len(w.Layout) == 0 {
 			w.Layout = json.RawMessage("null")
 		}
-		_, err := tx.Exec(`INSERT INTO workspaces(id, name, layout_json, position, created_at, updated_at)
-			VALUES (?,?,?,?,?,?)
+		_, err := tx.Exec(`INSERT INTO workspaces(id, name, layout_json, position, created_at, updated_at, deleted_at)
+			VALUES (?,?,?,?,?,?,?)
 			ON CONFLICT(id) DO UPDATE SET name=excluded.name, layout_json=excluded.layout_json,
-			  position=excluded.position, updated_at=excluded.updated_at, deleted_at=NULL`,
-			w.ID, w.Name, string(w.Layout), i, now, now)
+			  position=excluded.position, updated_at=excluded.updated_at, deleted_at=excluded.deleted_at`,
+			w.ID, w.Name, string(w.Layout), i, now, now, deletedAt)
 		if err != nil {
 			return err
 		}
+	}
+	if s.Secondary() {
+		return tx.Commit()
 	}
 	if _, err := tx.Exec(`INSERT INTO app_state(key, value) VALUES ('active_workspace', ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, fmt.Sprint(activeIndex)); err != nil {
@@ -350,7 +373,11 @@ func (s *Store) SaveWorkspaces(ws []WorkspaceRecord, activeIndex int) error {
 }
 
 // LoadWorkspaces returns the open workspaces in order and the active index.
+// An extra window starts blank.
 func (s *Store) LoadWorkspaces() ([]WorkspaceRecord, int, error) {
+	if s.Secondary() {
+		return []WorkspaceRecord{}, 0, nil
+	}
 	rows, err := s.db.Query(`SELECT id, name, layout_json FROM workspaces
 		WHERE deleted_at IS NULL ORDER BY position, id`)
 	if err != nil {
@@ -505,12 +532,15 @@ func (s *Store) Search(ctx context.Context, q Query) ([]Row, error) {
 
 // Prune deletes events older than the given age. Returns the number removed.
 func (s *Store) Prune(olderThan time.Duration) (int64, error) {
-	res, err := s.db.Exec(`DELETE FROM events WHERE created_at < ?`, time.Now().Add(-olderThan).UnixMilli())
+	cutoff := time.Now().Add(-olderThan).UnixMilli()
+	res, err := s.db.Exec(`DELETE FROM events WHERE created_at < ?`, cutoff)
 	if err != nil {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
-	s.db.Exec(`DELETE FROM panes WHERE closed_at IS NOT NULL AND id NOT IN (SELECT DISTINCT pane_id FROM events)`)
+	// Only old panes: a recent one may be alive, still silent, in another window.
+	s.db.Exec(`DELETE FROM panes WHERE closed_at IS NOT NULL AND created_at < ?
+		AND id NOT IN (SELECT DISTINCT pane_id FROM events)`, cutoff)
 	return n, nil
 }
 

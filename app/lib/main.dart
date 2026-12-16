@@ -12,10 +12,15 @@ import 'widgets/library_dialog.dart';
 import 'widgets/split_view.dart';
 import 'widgets/workspace_bar.dart';
 
-void main() => runApp(const TermExApp());
+void main(List<String> args) => runApp(TermExApp(
+      extraWindow: args.contains(newWindowFlag),
+      startCwd: args.where((a) => a.startsWith(cwdOption)).firstOrNull?.substring(cwdOption.length),
+    ));
 
 class TermExApp extends StatelessWidget {
-  const TermExApp({super.key});
+  const TermExApp({super.key, this.extraWindow = false, this.startCwd});
+  final bool extraWindow;
+  final String? startCwd;
 
   @override
   Widget build(BuildContext context) {
@@ -28,27 +33,32 @@ class TermExApp extends StatelessWidget {
         locale: Locale(currentLang.value.name),
         home: home,
       ),
-      child: const HomePage(),
+      child: HomePage(extraWindow: extraWindow, startCwd: startCwd),
     );
   }
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.extraWindow = false, this.startCwd});
+  final bool extraWindow;
+  final String? startCwd;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  final state = AppState();
+  late final state = AppState(extraWindow: widget.extraWindow, startCwd: widget.startCwd);
 
   /// Saves the session before the window closes, with each shell's live
   /// folder: many shells never report a cd, so nothing else would.
-  late final _lifecycle = AppLifecycleListener(onExitRequested: () async {
-    await state.saveNow().timeout(const Duration(seconds: 2), onTimeout: () {});
-    return AppExitResponse.exit;
-  });
+  late final _lifecycle = AppLifecycleListener(
+    onResume: state.syncMagnet,
+    onExitRequested: () async {
+      await state.saveNow().timeout(const Duration(seconds: 2), onTimeout: () {});
+      return AppExitResponse.exit;
+    },
+  );
 
   @override
   void initState() {

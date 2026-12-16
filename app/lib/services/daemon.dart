@@ -205,9 +205,14 @@ class DaemonClient {
   Future<void> saveWorkspaces(List<Map<String, dynamic>> workspaces, int activeIndex) =>
       call('workspaces.save', {'workspaces': workspaces, 'activeIndex': activeIndex});
 
+  /// First workspace id of an extra window; null in the main one, which owns the
+  /// saved session. Known after [loadWorkspaces].
+  int? idBase;
+
   /// Returns the saved workspaces (`{id, name, layout}`) and the active index.
   Future<(List<Map<String, dynamic>>, int)> loadWorkspaces() async {
     final r = await call('workspaces.load');
+    idBase = r['idBase'] as int?;
     final ws = [for (final w in (r['workspaces'] as List? ?? const [])) w as Map<String, dynamic>];
     return (ws, (r['activeIndex'] as int?) ?? 0);
   }

@@ -99,7 +99,7 @@ class TtsNowReading extends StatelessWidget {
           ),
           _Btn(paused ? Icons.play_arrow : Icons.pause, paused ? tr('Reanudar (Ctrl+Shift+P)') : tr('Pausar (Ctrl+Shift+P)'),
               state.ttsTogglePause),
-          _Btn(Icons.skip_next, tr('Siguiente frase (Ctrl+Shift+N)'), state.ttsSkip),
+          _Btn(Icons.skip_next, tr('Siguiente frase (Ctrl+Shift+M)'), state.ttsSkip),
           _Btn(Icons.stop, tr('Detener y vaciar cola (Ctrl+Shift+X · Esc Esc)'), state.ttsStopAll),
         ],
       ),

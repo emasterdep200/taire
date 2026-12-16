@@ -165,6 +165,10 @@ func (s *Server) handle(req request) map[string]any {
 		ws, active, err = s.store.LoadWorkspaces()
 		resp["workspaces"] = ws
 		resp["activeIndex"] = active
+		if s.store.Secondary() {
+			// Workspace ids key the shared history: keep clear of other windows'.
+			resp["idBase"] = time.Now().UnixMilli()
+		}
 	default:
 		err = errors.New("unknown op: " + req.Op)
 	}

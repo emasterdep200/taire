@@ -106,8 +106,8 @@ const enStrings = <String, String>{
       'Resume (Ctrl+Shift+P)',
   'Pausar (Ctrl+Shift+P)':
       'Pause (Ctrl+Shift+P)',
-  'Siguiente frase (Ctrl+Shift+N)':
-      'Next sentence (Ctrl+Shift+N)',
+  'Siguiente frase (Ctrl+Shift+M)':
+      'Next sentence (Ctrl+Shift+M)',
   'Detener y vaciar cola (Ctrl+Shift+X · Esc Esc)':
       'Stop and clear queue (Ctrl+Shift+X · Esc Esc)',
   'Lectura en voz alta':
@@ -444,4 +444,36 @@ const enStrings = <String, String>{
       'Voice resources',
   'El micrófono solo se abre mientras dictas. Whisper se carga al empezar a dictar y se apaga tras 10 min sin uso (configurable en los ajustes); Piper se carga al leer la primera frase y se apaga tras 2 min sin leer. Mientras no usas la voz no consumen CPU ni memoria; la salida de audio también se libera a los pocos segundos.':
       'The microphone only opens while you dictate. Whisper loads when you start dictating and shuts down after 10 min unused (configurable in the settings); Piper loads with the first sentence it reads and shuts down after 2 min without reading. While you are not using voice they take no CPU or memory; the audio output is also released after a few seconds.',
+
+  // Windows and magnet
+  'Nueva ventana independiente, en blanco':
+      'New separate, blank window',
+  'Imán entre ventanas: activar / desactivar':
+      'Window magnet: on / off',
+  'Juntar las ventanas lado a lado':
+      'Put the windows side by side',
+  'Ventanas':
+      'Windows',
+  'Ventanas e imán':
+      'Windows and magnet',
+  'Ctrl+Shift+N abre otro Taire, separado y en blanco, con sus propios workspaces. La sesión que se reabre al iniciar es la de la primera ventana; para conservar lo de otra, guárdalo desde el menú Espacios. Con el imán activado, suelta una ventana junto a otra y quedan pegadas: al cambiar el tamaño de una, la otra se ajusta. Para separarlas, arrastra una lejos. El imán funciona en Linux.':
+      'Ctrl+Shift+N opens another Taire, separate and blank, with its own workspaces. The session reopened on start is the first window\'s; to keep another window\'s, save it from the Spaces menu. With the magnet on, drop a window next to another and they stick together: resizing one adjusts the other. To separate them, drag one away. The magnet works on Linux.',
+  'No se pudo abrir otra ventana: {error}':
+      'Could not open another window: {error}',
+  'Imán activado: suelta una ventana junto a otra para pegarlas':
+      'Magnet on: drop a window next to another to join them',
+  'Imán desactivado':
+      'Magnet off',
+  'Abre otra ventana primero (Ctrl+Shift+N)':
+      'Open another window first (Ctrl+Shift+N)',
+  'El imán entre ventanas no está disponible en este sistema':
+      'The window magnet is not available on this system',
+  'Ventanas: abrir otra e imán':
+      'Windows: open another, magnet',
+  'Nueva ventana en blanco':
+      'New blank window',
+  'Imán entre ventanas':
+      'Window magnet',
+  'Juntar lado a lado':
+      'Put side by side',
 };

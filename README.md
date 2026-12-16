@@ -45,7 +45,7 @@ make tts       # descarga Piper y voces es_ES, es_MX, en_US (una vez, ~210 MB)
 - Lee el texto ya renderizado por la terminal y solo líneas que se han estabilizado, así que
   los spinners y las zonas que se redibujan (CLIs de IA) no se leen a medias. No lee apps a
   pantalla completa (vim, htop), bordes, prompts ni el eco de lo que envías.
-- Pausa `Ctrl+Shift+P` · siguiente frase `Ctrl+Shift+N` · detener `Ctrl+Shift+X` o `Esc Esc`.
+- Pausa `Ctrl+Shift+P` · siguiente frase `Ctrl+Shift+M` · detener `Ctrl+Shift+X` o `Esc Esc`.
   Cambiar de workspace detiene la lectura; mientras dictas se pausa (anti-eco).
 - Botón de ajustes (⚙): voz, velocidad 0,8–2×, volumen. En el historial, 🔊 relee cualquier entrada.
 
@@ -86,6 +86,18 @@ un vistazo, y se guarda con la sesión, los workspaces y los global spaces.
 - **Ayuda**: botón ⓘ de la barra, `F1` o `Ctrl+Shift+I`: atajos, cómo funciona cada parte, estado
   de la voz y rutas de los archivos.
 
+### Varias ventanas e imán
+
+- `Ctrl+Shift+N` (o el menú **Ventanas** de la barra) abre otro Taire: proceso, terminales y
+  workspaces propios, en blanco. Comparten historial, ajustes y espacios guardados.
+- La sesión que se reabre al iniciar es la de la primera ventana; las demás no la tocan. Para
+  conservar lo de otra ventana, guárdalo como workspace o global space.
+- **Imán** (`Ctrl+Shift+D`): al soltar una ventana junto a otra quedan pegadas y, al cambiar el
+  tamaño de una, la otra se ajusta. Arrastra una lejos para separarlas. `Ctrl+Shift+G` las reparte
+  lado a lado en la pantalla.
+- El imán es solo para Linux. Wayland no deja a las apps colocar sus ventanas, así que Taire usa
+  XWayland; con `GDK_BACKEND=wayland` se vuelve a Wayland nativo, sin imán.
+
 ### Consumo de recursos de la voz
 
 Nada de la voz corre si no la usas:
@@ -122,6 +134,8 @@ Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 | `Ctrl+Shift+R` | Renombrar el workspace activo (o doble clic / clic derecho en la pestaña) · `Enter` guarda, `Esc` cancela |
 | `Ctrl+Shift+L` | Renombrar el panel activo (o doble clic / clic derecho en su cabecera; vacío = quitar el nombre) |
 | `Ctrl+Shift+O` | Abrir un workspace o global space guardado |
+| `Ctrl+Shift+N` | Nueva ventana independiente, en blanco |
+| `Ctrl+Shift+D` / `Ctrl+Shift+G` | Imán entre ventanas / juntarlas lado a lado |
 | `F1` / `Ctrl+Shift+I` | Ayuda |
 | `Ctrl+1..9` | Cambiar de workspace |
 | `Alt+flechas` | Mover el foco entre paneles |
@@ -130,7 +144,7 @@ Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 | `Ctrl+Shift+F` | Historial |
 | `Ctrl+Space` | Dictar (mantener = hablar, tocar = alternar) · `Esc` cancela |
 | `Ctrl+Shift+S` | Leer en voz alta: activar/desactivar |
-| `Ctrl+Shift+P` / `Ctrl+Shift+N` | Pausar-reanudar / siguiente frase |
+| `Ctrl+Shift+P` / `Ctrl+Shift+M` | Pausar-reanudar / siguiente frase |
 | `Ctrl+Shift+X` o `Esc Esc` | Detener la lectura |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` | Copiar / pegar |
 

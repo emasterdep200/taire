@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform, Process, ProcessStartMode;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -15,6 +16,7 @@ import '../services/csi_sanitizer.dart';
 import '../services/tts_reader.dart';
 import '../theme/themes.dart';
 import '../services/wheel_mouse_handler.dart';
+import '../services/window_magnet.dart';
 
 const kScrollbackLines = 10000;
 
@@ -103,13 +105,33 @@ class PaneSession {
   }
 }
 
+/// Command-line flag (ours and termexd's) of an extra window.
+const newWindowFlag = '--new-window';
+
+/// Command-line option with the folder an extra window starts in.
+const cwdOption = '--cwd=';
+
 class AppState extends ChangeNotifier {
-  late final DaemonClient daemon = DaemonClient(onOutput: _onOutput, onEvent: _onEvent);
+  AppState({this.extraWindow = false, this.startCwd});
+
+  /// Opened with "new window": starts blank.
+  final bool extraWindow;
+
+  /// Folder of the first shell when there is no session to restore.
+  final String? startCwd;
+
+  late final DaemonClient daemon = DaemonClient(
+      onOutput: _onOutput, onEvent: _onEvent, args: [if (extraWindow) newWindowFlag]);
+
+  final magnet = WindowMagnet();
 
   final sessions = <int, PaneSession>{};
   final workspaces = <Workspace>[];
   int activeIndex = 0;
   int _workspaceCounter = 0;
+
+  /// Subtracted from ids to name new workspaces (ids of extra windows are huge).
+  int _idBase = 0;
   String? fatalError;
   bool composerVisible = true;
   bool historyOpen = false;
@@ -169,7 +191,10 @@ class AppState extends ChangeNotifier {
       await _loadVoice();
       await _loadTts();
       await _restore();
-      if (workspaces.isEmpty) await newWorkspace();
+      if (workspaces.isEmpty) await newWorkspace(cwd: startCwd);
+      await magnet.start();
+      if (extraWindow) await magnet.cascade();
+      await syncMagnet();
       _ready = true;
       _changedAndFocus();
     } catch (e) {
@@ -188,6 +213,10 @@ class AppState extends ChangeNotifier {
       (saved, savedActive) = await daemon.loadWorkspaces();
     } on DaemonException {
       return; // history disabled
+    }
+    if (daemon.idBase case final base?) {
+      _idBase = _workspaceCounter = base;
+      return; // extra window: blank
     }
     for (final w in saved) {
       final id = w['id'] as int;
@@ -278,6 +307,62 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('save workspaces: $e');
     }
+  }
+
+  // ---- windows ----
+
+  /// Opens another Taire: a separate process with its own shells, blank, in the
+  /// active pane's folder.
+  Future<void> newWindow() async {
+    final cwd = activeSessionOrNull?.cwd;
+    try {
+      await Process.start(
+          Platform.resolvedExecutable, [newWindowFlag, if (cwd != null) '$cwdOption$cwd'],
+          mode: ProcessStartMode.detached);
+    } catch (e) {
+      notice.value = tr('No se pudo abrir otra ventana: {error}', {'error': e});
+    }
+  }
+
+  /// Picks up the magnet setting, which another window may have changed.
+  Future<void> syncMagnet() async {
+    try {
+      final on = (await daemon.prefs())['ui.magnet'] == 'true';
+      if (on == magnet.enabled) return;
+      magnet.enabled = on;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _setMagnet(bool on) {
+    magnet.enabled = on;
+    notifyListeners();
+    daemon.setPref('ui.magnet', '$on').catchError((_) {});
+  }
+
+  void toggleMagnet() {
+    if (!_magnetSupported()) return;
+    _setMagnet(!magnet.enabled);
+    notice.value = magnet.enabled
+        ? tr('Imán activado: suelta una ventana junto a otra para pegarlas')
+        : tr('Imán desactivado');
+  }
+
+  /// Puts every window side by side, joined.
+  Future<void> joinWindows() async {
+    if (!_magnetSupported()) return;
+    if (!await magnet.arrangeSideBySide()) {
+      notice.value = tr('Abre otra ventana primero (Ctrl+Shift+N)');
+    } else if (!magnet.enabled) {
+      _setMagnet(true);
+    }
+  }
+
+  bool _magnetSupported() {
+    if (!magnet.supported.value) {
+      notice.value = tr('El imán entre ventanas no está disponible en este sistema');
+    }
+    return magnet.supported.value;
   }
 
   // ---- theme ----
@@ -541,12 +626,12 @@ class AppState extends ChangeNotifier {
     return s;
   }
 
-  Future<void> newWorkspace() async {
+  Future<void> newWorkspace({String? cwd}) async {
     final wsId = ++_workspaceCounter;
-    final s = await _spawn(wsId, fromPane: activeSessionOrNull?.id);
+    final s = await _spawn(wsId, cwd: cwd, fromPane: activeSessionOrNull?.id);
     workspaces.add(Workspace(
       id: wsId,
-      name: 'WS $wsId',
+      name: 'WS ${wsId - _idBase}',
       root: PaneNode(s.id),
       activePaneId: s.id,
     ));
@@ -707,7 +792,7 @@ class AppState extends ChangeNotifier {
 
   void _setCurrentSpace(String name) {
     currentSpace = name;
-    daemon.setPref('space.current', name).catchError((_) {});
+    if (_idBase == 0) daemon.setPref('space.current', name).catchError((_) {});
     notifyListeners();
   }
 
@@ -895,6 +980,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _saveTimer?.cancel();
+    magnet.dispose();
     for (final s in sessions.values) {
       s.dispose();
     }
