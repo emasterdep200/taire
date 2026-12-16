@@ -154,6 +154,9 @@ class AppState extends ChangeNotifier {
   void requestHelp() => helpRequests.value++;
   final composerFocus = FocusNode();
   final composerController = TextEditingController();
+
+  /// Texts sent from the composer, oldest first (Up/Down recall them there).
+  final composerHistory = <String>[];
   Timer? _saveTimer;
   bool _ready = false;
 

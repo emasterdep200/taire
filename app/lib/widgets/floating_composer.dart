@@ -37,12 +37,24 @@ class _FloatingComposerState extends State<FloatingComposer> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     final global = handleGlobalKey(state, e);
     if (global == KeyEventResult.handled) return global;
+    if (isAltEnter(e)) {
+      _insertNewline();
+      return KeyEventResult.handled;
+    }
     if (e is KeyDownEvent &&
         (e.logicalKey == LogicalKeyboardKey.enter ||
             e.logicalKey == LogicalKeyboardKey.numpadEnter) &&
         !HardwareKeyboard.instance.isShiftPressed) {
       _send();
       return KeyEventResult.handled;
+    }
+    if ((e is KeyDownEvent || e is KeyRepeatEvent) && _noModifiers()) {
+      if (e.logicalKey == LogicalKeyboardKey.arrowUp && _recall(-1)) {
+        return KeyEventResult.handled;
+      }
+      if (e.logicalKey == LogicalKeyboardKey.arrowDown && _recall(1)) {
+        return KeyEventResult.handled;
+      }
     }
     if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
       // (Esc during dictation was already handled as "cancel" by handleGlobalKey.)
@@ -52,9 +64,65 @@ class _FloatingComposerState extends State<FloatingComposer> {
     return KeyEventResult.ignored;
   }
 
+  void _insertNewline() {
+    final v = _controller.value;
+    final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
+    _controller.value = v.copyWith(
+      text: '${sel.textBefore(v.text)}\n${sel.textAfter(v.text)}',
+      selection: TextSelection.collapsed(offset: sel.start + 1),
+      composing: TextRange.empty,
+    );
+  }
+
+  // Position in state.composerHistory while browsing it with Up/Down
+  // (== length: not browsing), and the unsent draft to restore at the end.
+  int? _histPos;
+  String _draft = '';
+
+  bool _noModifiers() {
+    final k = HardwareKeyboard.instance;
+    return !k.isShiftPressed && !k.isControlPressed && !k.isAltPressed && !k.isMetaPressed;
+  }
+
+  /// Up (dir -1) / Down (dir 1) through sent texts, like a shell. In multi-line
+  /// text it only kicks in from the first / last line, so the arrows still move
+  /// the cursor between lines. Returns false to let the field handle the key.
+  bool _recall(int dir) {
+    final hist = state.composerHistory;
+    final v = _controller.value;
+    final sel = v.selection;
+    if (sel.isValid) {
+      if (!sel.isCollapsed) return false;
+      final onFirst = !v.text.substring(0, sel.baseOffset).contains('\n');
+      final onLast = !v.text.substring(sel.baseOffset).contains('\n');
+      if (dir < 0 && !onFirst || dir > 0 && !onLast) return false;
+    }
+    var pos = _histPos ?? hist.length;
+    // Edited a recalled entry (or the list changed): start over from the draft.
+    if (pos > hist.length || pos < hist.length && hist[pos] != v.text) pos = hist.length;
+    final next = pos + dir;
+    if (next < 0 || next > hist.length) return hist.isNotEmpty; // swallow at the ends
+    if (pos == hist.length) _draft = v.text;
+    _histPos = next;
+    final text = next == hist.length ? _draft : hist[next];
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    return true;
+  }
+
   void _send() {
     final text = _controller.text;
-    if (state.sendToActive(text)) _controller.clear();
+    if (!state.sendToActive(text)) return;
+    final hist = state.composerHistory;
+    if (text.trim().isNotEmpty && (hist.isEmpty || hist.last != text)) {
+      hist.add(text);
+      if (hist.length > 200) hist.removeAt(0);
+    }
+    _histPos = null;
+    _draft = '';
+    _controller.clear();
   }
 
   @override
@@ -95,7 +163,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
                 if (stt == SttState.idle)
                   Expanded(
                     child: Text(
-                      tr('Enter envía · Shift+Enter nueva línea · Ctrl+Space dictar'),
+                      tr('Enter envía · Shift/Alt+Enter nueva línea · Ctrl+Space dictar'),
                       textAlign: TextAlign.right,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 10, color: scheme.outline),

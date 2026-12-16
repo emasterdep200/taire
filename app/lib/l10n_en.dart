@@ -58,8 +58,12 @@ const enStrings = <String, String>{
       'Pane appearance (theme and border)',
   'Sin panel activo':
       'No active pane',
-  'Enter envía · Shift+Enter nueva línea · Ctrl+Space dictar':
-      'Enter sends · Shift+Enter new line · Ctrl+Space dictate',
+  'Enter envía · Shift/Alt+Enter nueva línea · Ctrl+Space dictar':
+      'Enter sends · Shift/Alt+Enter new line · Ctrl+Space dictate',
+  'Salto de línea (en la terminal y en el composer)':
+      'Line break (in the terminal and in the composer)',
+  'En el composer: texto enviado anterior / siguiente':
+      'In the composer: previous / next sent text',
   'Idioma del dictado (clic para cambiar)':
       'Dictation language (click to change)',
   'Auto-enviar':

@@ -35,6 +35,8 @@ const _shortcuts = <(String, List<(String, String)>)>[
     ('Ctrl+Shift+J', 'Mostrar / ocultar el composer'),
     ('Enter', 'En el composer: enviar al panel activo'),
     ('Shift+Enter', 'En el composer: salto de línea'),
+    ('Alt+Enter', 'Salto de línea (en la terminal y en el composer)'),
+    ('↑ / ↓', 'En el composer: texto enviado anterior / siguiente'),
     ('Ctrl+Shift+F', 'Abrir / cerrar el historial'),
     ('Ctrl+Shift+C / V', 'Copiar / pegar en la terminal'),
   ]),

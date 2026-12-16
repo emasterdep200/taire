@@ -141,6 +141,7 @@ Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
 | `Alt+flechas` | Mover el foco entre paneles |
 | `Ctrl+Shift+K` | Saltar entre composer y panel |
 | `Ctrl+Shift+J` | Mostrar/ocultar composer |
+| `Alt+Enter` | Salto de línea (terminal y composer) |
 | `Ctrl+Shift+F` | Historial |
 | `Ctrl+Space` | Dictar (mantener = hablar, tocar = alternar) · `Esc` cancela |
 | `Ctrl+Shift+S` | Leer en voz alta: activar/desactivar |

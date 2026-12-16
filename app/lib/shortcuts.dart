@@ -149,3 +149,12 @@ int? _digit(LogicalKeyboardKey key) {
   final i = keys.indexOf(key);
   return i < 0 ? null : i + 1;
 }
+
+/// Enter / numpad Enter with Alt alone (Option on macOS).
+bool isAltEnter(KeyEvent event) {
+  if (event is KeyUpEvent) return false;
+  final key = event.logicalKey;
+  if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) return false;
+  final kb = HardwareKeyboard.instance;
+  return kb.isAltPressed && !kb.isControlPressed && !kb.isShiftPressed && !kb.isMetaPressed;
+}

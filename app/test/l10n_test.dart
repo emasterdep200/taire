@@ -80,7 +80,7 @@ void main() {
     final help = File('lib/widgets/help_dialog.dart').readAsStringSync();
     final table = help.substring(help.indexOf('const _shortcuts'), help.indexOf('];', help.indexOf('const _shortcuts')));
     // Key combos ("Ctrl+Shift+H", "F1 · Ctrl+Shift+I") stay as they are.
-    final keyLike = RegExp(r'^(F1|Esc|Esc Esc|Enter|Shift\+Enter|Ctrl\+.*|Alt\+.*)$');
+    final keyLike = RegExp(r'^(F1|Esc|Esc Esc|Enter|Shift\+Enter|Ctrl\+.*|Alt\+.*|↑ / ↓)$');
     bool isKeys(String s) => s.split(' · ').every(keyLike.hasMatch) && s != 'Alt+flechas';
     for (final (_, s) in literals(table)) {
       if (!isKeys(s)) need(s, 'help shortcuts');

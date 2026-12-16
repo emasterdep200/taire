@@ -255,7 +255,17 @@ class _TerminalBodyState extends State<_TerminalBody> {
                 // ' then space → ', ' then a → á) and IMEs compose; raw key
                 // events alone carry no character for a dead key.
                 hardwareKeyboardOnly: false,
-                onKeyEvent: (_, e) => handleGlobalKey(widget.state, e),
+                onKeyEvent: (_, e) {
+                  final global = handleGlobalKey(widget.state, e);
+                  if (global == KeyEventResult.handled) return global;
+                  // Alt+Enter = ESC CR, as in xterm/kitty: a line break in
+                  // Claude Code and other CLIs instead of sending.
+                  if (isAltEnter(e)) {
+                    _term.onOutput?.call('\x1b\r');
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
                 onSecondaryTapUp: (d, _) => _contextMenu(d),
               ),
             ),
