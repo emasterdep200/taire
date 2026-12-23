@@ -14,6 +14,9 @@ import 'package:xterm/xterm.dart';
 ///    VPR `CSI n e`) were ignored, so whatever came next landed in the wrong
 ///    cell. They become tabs, CHA, CUF and CUD. Backward tab (CBT `CSI n Z`)
 ///    needs the cursor column, so [writeToTerminal] handles it;
+///  * cursor position with a parameter left out (`CSI n H`, `CSI ; n H`, same
+///    with `f`) went to the top-left corner: Claude Code redraws rows with
+///    `CSI n H`, so tables ended up mixed with older text. Both are filled in;
 ///  * erasing up to the cursor (`CSI 1 K`, `CSI 1 J`) left the cursor's own
 ///    cell, so a stray character stayed behind: ECH erases it too.
 ///
@@ -100,6 +103,12 @@ class CsiSanitizer {
         return '\x1b[${body}C';
       case 'e':
         return '\x1b[${body}B';
+      case 'H' || 'f' when body.isNotEmpty:
+        final p = body.split(';');
+        final row = p[0].isEmpty ? '1' : p[0];
+        final col = p.length < 2 || p[1].isEmpty ? '1' : p[1];
+        final full = '$row;$col';
+        return full == body ? null : '\x1b[$full$fin';
       case 'K' || 'J' when body == '1':
         return '\x1b[1$fin\x1b[X';
     }

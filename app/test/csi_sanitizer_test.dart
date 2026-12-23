@@ -103,6 +103,23 @@ void main() {
       expect(feed('ab\x1b[2e').buffer.cursorY, 2);
     });
 
+    // Claude Code redraws rows with CSI n H; they all landed on the first one.
+    test('cursor position with a parameter left out', () {
+      (int, int) at(String seq) {
+        final b = feed('abc\r\ndef$seq').buffer;
+        return (b.cursorX, b.cursorY);
+      }
+
+      expect(at('\x1b[4H'), (0, 3));
+      expect(at('\x1b[4;H'), (0, 3));
+      expect(at('\x1b[4f'), (0, 3));
+      expect(at('\x1b[;6H'), (5, 0));
+      expect(at('\x1b[H'), (0, 0));
+      expect(at('\x1b[3;7H'), (6, 2));
+      final t = feed('uno\r\ndos\r\ntres\x1b[2HDOS\x1b[3HTRES');
+      expect([row(t, 0), row(t, 1), row(t, 2)], ['uno', 'DOS', 'TRES']);
+    });
+
     test('erase to cursor includes the cursor cell', () {
       expect(row(feed('abcdef\x1b[3D\x1b[1K'), 0), '    ef');
       final t = feed('abcdef\r\nxyz\x1b[D\x1b[1J');
