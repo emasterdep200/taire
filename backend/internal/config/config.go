@@ -24,6 +24,10 @@ type STT struct {
 	Threads     int    `json:"threads"`     // inference threads
 	IdleMinutes int    `json:"idleMinutes"` // stop whisper-server after this idle time
 	MaxSeconds  int    `json:"maxSeconds"`  // max recording length
+	BeamSize    int    `json:"beamSize"`    // decoder beams: 5 = more accurate, 1 = greedy (faster)
+	// SaveLastAudio keeps the last dictation as whisper/last-dictation.wav in
+	// the data dir, to listen to what the mic actually captured.
+	SaveLastAudio bool `json:"saveLastAudio"`
 }
 
 // TTS configures offline text-to-speech (Piper).
@@ -76,6 +80,7 @@ func Defaults() Config {
 		Threads:     threads,
 		IdleMinutes: 10,
 		MaxSeconds:  120,
+		BeamSize:    5,
 	}, TTS: TTS{
 		Rate:     1.0,
 		Volume:   1.0,
@@ -129,6 +134,10 @@ func (c *Config) merge(f Config) {
 	if o.MaxSeconds > 0 {
 		s.MaxSeconds = o.MaxSeconds
 	}
+	if o.BeamSize > 0 {
+		s.BeamSize = o.BeamSize
+	}
+	s.SaveLastAudio = s.SaveLastAudio || o.SaveLastAudio
 	t, ot := &c.TTS, f.TTS
 	if ot.PiperPath != "" {
 		t.PiperPath = ot.PiperPath

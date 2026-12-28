@@ -18,8 +18,11 @@ const (
 )
 
 const (
-	minSpeech      = 300 * time.Millisecond // shorter clips are accidental taps
-	silencePeak    = 0.015                  // loudest 100 ms window below this = no speech
+	minSpeech   = 300 * time.Millisecond // shorter clips are accidental taps
+	silencePeak = 0.015                  // loudest 100 ms window below this = no speech
+	// recordTail keeps the mic open briefly after the key is released: people
+	// let go while still finishing the last syllable.
+	recordTail     = 250 * time.Millisecond
 	transcribeTime = 2 * time.Minute
 )
 
@@ -115,6 +118,12 @@ func (s *Server) sttStop(lang string) (map[string]any, error) {
 		return nil, errors.New("stt disabled")
 	}
 	v.mu.Lock()
+	recording := v.state == sttRecording
+	v.mu.Unlock()
+	if recording {
+		time.Sleep(recordTail)
+	}
+	v.mu.Lock()
 	if v.state != sttRecording {
 		v.mu.Unlock()
 		return nil, errors.New("stt: not recording")
@@ -153,7 +162,8 @@ func (s *Server) sttStop(lang string) (map[string]any, error) {
 		return res, nil
 	}
 	start := time.Now()
-	text, err := v.eng.Transcribe(ctx, audio.EncodeWAV(samples, audio.SampleRate), lang)
+	wav := audio.EncodeWAV(audio.PrepareSpeech(samples), audio.SampleRate)
+	text, err := v.eng.Transcribe(ctx, wav, lang)
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			res["skipped"] = "cancelled"

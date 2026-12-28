@@ -118,13 +118,22 @@ Opcionales, en `~/.config/terminal-ex/config.json`
 ```json
 {
   "stt": { "language": "es", "threads": 4, "idleMinutes": 10, "maxSeconds": 120,
-           "modelPath": "", "serverPath": "", "prompt": "vocabulario: git, docker, kubectl…" },
+           "modelPath": "", "serverPath": "", "prompt": "vocabulario: git, docker, kubectl…",
+           "beamSize": 5, "saveLastAudio": false },
   "tts": { "voice": "es_MX-ald-medium", "rate": 1.0, "volume": 1.0, "maxQueue": 200,
            "piperPath": "", "voicesDir": "" }
 }
 ```
 
 Voz, velocidad, volumen y modos elegidos en la app se recuerdan entre sesiones.
+
+- `beamSize`: 5 (por defecto) transcribe mejor con ruido o micrófono bajo; 1 es algo más rápido en PCs lentos.
+- `saveLastAudio`: guarda el último dictado en `~/.local/share/terminal-ex/whisper/last-dictation.wav`
+  para escuchar qué captó el micrófono (útil si el dictado sale mal).
+- El dictado normaliza el volumen y combina bien los micrófonos estéreo de portátil (incluidos los
+  que tienen un canal invertido, frecuente en Linux). Aun así, revisa que el micrófono por defecto
+  del sistema sea el correcto y que su ganancia no esté al mínimo. El modelo `small` (por defecto)
+  entiende el español mucho mejor que `base`.
 
 ## Atajos
 

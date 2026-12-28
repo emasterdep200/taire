@@ -234,6 +234,15 @@ func (w *Whisper) Transcribe(ctx context.Context, wav []byte, lang string) (stri
 	if n := audioCtx(wav); n > 0 {
 		fields["audio_ctx"] = strconv.Itoa(n)
 	}
+	if w.cfg.BeamSize > 1 {
+		// Beam search: clearly fewer misheard words on noisy or quiet audio,
+		// for ~0.2 s more per dictation on CPU.
+		fields["beam_size"] = strconv.Itoa(w.cfg.BeamSize)
+	}
+	if w.cfg.SaveLastAudio {
+		p := filepath.Join(config.DataDir(), "whisper", "last-dictation.wav")
+		_ = os.WriteFile(p, wav, 0o600)
+	}
 	for k, v := range fields {
 		mw.WriteField(k, v)
 	}

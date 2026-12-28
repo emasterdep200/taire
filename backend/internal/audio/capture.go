@@ -12,8 +12,10 @@ import (
 	"github.com/gen2brain/malgo"
 )
 
-// Capture records mono 16-bit PCM from the default input device. The device is
-// opened only while recording, so the system mic indicator reflects reality.
+// Capture records 16-bit PCM from the default input device and returns it as
+// mono. It records two channels and mixes them down afterwards (see Downmix),
+// so a mic with an inverted or dead channel still yields the voice. The device
+// is opened only while recording, so the system mic indicator reflects reality.
 type Capture struct {
 	ctxMu sync.Mutex // guards ctx; never held by the audio callback
 	ctx   *malgo.AllocatedContext
@@ -21,8 +23,8 @@ type Capture struct {
 	mu       sync.Mutex
 	starting bool
 	dev      *malgo.Device
-	samples  []int16
-	max      int
+	samples  []int16 // interleaved stereo
+	max      int     // in samples (frames × 2)
 	onLevel  func(rms float32)
 	started  time.Time
 	lastLvl  time.Time
@@ -41,8 +43,8 @@ func (c *Capture) Start(maxDur time.Duration, onLevel func(rms float32)) error {
 		return ErrBusy
 	}
 	c.starting = true
-	c.max = int(maxDur.Seconds() * SampleRate)
-	c.samples = make([]int16, 0, min(c.max, SampleRate*30))
+	c.max = int(maxDur.Seconds()*SampleRate) * 2
+	c.samples = make([]int16, 0, min(c.max, SampleRate*30*2))
 	c.onLevel = onLevel
 	c.full = false
 	c.mu.Unlock()
@@ -73,7 +75,7 @@ func (c *Capture) open() (*malgo.Device, error) {
 	}
 	cfg := malgo.DefaultDeviceConfig(malgo.Capture)
 	cfg.Capture.Format = malgo.FormatS16
-	cfg.Capture.Channels = 1
+	cfg.Capture.Channels = 2    // a mono mic is duplicated into both
 	cfg.SampleRate = SampleRate // miniaudio resamples from the device rate
 	dev, err := malgo.InitDevice(c.ctx.Context, cfg, malgo.DeviceCallbacks{Data: c.onData})
 	if err != nil {
@@ -87,9 +89,9 @@ func (c *Capture) open() (*malgo.Device, error) {
 }
 
 func (c *Capture) onData(_, in []byte, frames uint32) {
-	n := int(frames)
+	n := int(frames) * 2 // samples, both channels
 	if len(in) < n*2 {
-		n = len(in) / 2
+		n = len(in) / 2 &^ 1
 	}
 	c.mu.Lock()
 	room := c.max - len(c.samples)
@@ -99,7 +101,7 @@ func (c *Capture) onData(_, in []byte, frames uint32) {
 		return
 	}
 	if n > room {
-		n = room
+		n = room &^ 1
 	}
 	start := len(c.samples)
 	for i := 0; i < n; i++ {
@@ -132,7 +134,7 @@ func (c *Capture) Full() bool {
 	return c.full
 }
 
-// Stop closes the mic and returns the recorded samples.
+// Stop closes the mic and returns the recorded samples (mono).
 func (c *Capture) Stop() ([]int16, error) {
 	c.mu.Lock()
 	dev := c.dev
@@ -150,7 +152,7 @@ func (c *Capture) Stop() ([]int16, error) {
 	s := c.samples
 	c.samples = nil
 	c.onLevel = nil
-	return s, nil
+	return Downmix(s), nil
 }
 
 // Close releases the audio backend.
