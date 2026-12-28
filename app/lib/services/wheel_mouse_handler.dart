@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
 /// Reports mouse-wheel events with the codes real terminals use.
@@ -51,14 +52,50 @@ class WheelMouseHandler implements TerminalMouseHandler {
   }
 }
 
-/// Turns a macOS trackpad scroll into wheel steps for full-screen apps.
+/// Keeps xterm's own scrollables out of the alternate screen, where the pane
+/// sends the wheel itself (see [WheelSteps]).
+///
+/// xterm 4.0.0 reports the wheel through an "infinite" scroll view that stops
+/// listening for good once its scroll position is replaced, which happens when
+/// the pane is moved (split, closed neighbour) or the display scale changes:
+/// full-screen apps in that pane could no longer be scrolled with the mouse.
+class TerminalScrollBehavior extends MaterialScrollBehavior {
+  const TerminalScrollBehavior(this.terminal);
+
+  final Terminal terminal;
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      _MainScreenPhysics(terminal, parent: super.getScrollPhysics(context));
+
+  @override
+  bool shouldNotify(TerminalScrollBehavior oldDelegate) => oldDelegate.terminal != terminal;
+}
+
+class _MainScreenPhysics extends ScrollPhysics {
+  const _MainScreenPhysics(this.terminal, {super.parent});
+
+  final Terminal terminal;
+
+  @override
+  _MainScreenPhysics applyTo(ScrollPhysics? ancestor) =>
+      _MainScreenPhysics(terminal, parent: buildParent(ancestor));
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      !terminal.isUsingAltBuffer && super.shouldAcceptUserOffset(position);
+}
+
+/// Turns pixel scrolling (mouse wheel or macOS trackpad) into wheel steps for
+/// full-screen apps.
 ///
 /// On macOS a two-finger scroll arrives as a pan-zoom gesture, not as wheel
 /// events. In the alternate screen xterm's scrollback [Scrollable] (empty
 /// there) wins that gesture over the one that reports the wheel, so the
 /// gesture was lost and Claude Code, vim, less… could not be scrolled.
-class TrackpadWheel {
+class WheelSteps {
   var _sent = 0;
+  var _wheel = 0.0;
 
   /// A new gesture starts; [update] then receives its cumulative pan.
   void start() => _sent = 0;
@@ -71,6 +108,16 @@ class TrackpadWheel {
     final delta = lines - _sent;
     _sent = lines;
     return delta;
+  }
+
+  /// Wheel steps for one mouse-wheel event of [dy] pixels (positive is down),
+  /// signed as in [update]. Fractions of a line add up across events.
+  int addWheel(double dy, double lineHeight) {
+    if (lineHeight <= 0) return 0;
+    _wheel -= dy / lineHeight;
+    final steps = _wheel.truncate();
+    _wheel -= steps;
+    return steps;
   }
 
   /// Sends one wheel step to [terminal]: as a mouse report when the app tracks

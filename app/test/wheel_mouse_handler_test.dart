@@ -41,7 +41,7 @@ void main() {
   });
 
   test('trackpad pan becomes one wheel step per line, signed', () {
-    final w = TrackpadWheel()..start();
+    final w = WheelSteps()..start();
     expect(w.update(10, 17), 0); // less than a line
     expect(w.update(40, 17), 2); // cumulative pan: 2 lines up
     expect(w.update(40, 17), 0);

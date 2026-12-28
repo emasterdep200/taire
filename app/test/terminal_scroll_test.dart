@@ -92,4 +92,58 @@ void main() {
     expect(out, isNotEmpty);
     expect(out.every((s) => s == '\x1b[A' || s == '\x1bOA'), isTrue);
   });
+
+  testWidgets('wheel still reaches a full-screen app after its pane is moved', (tester) async {
+    final (session, out) = await pumpPane(tester);
+    session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h');
+    await tester.pumpAndSettle();
+    // Splitting reparents the pane: its scroll position is created anew.
+    final state = tester.widget<TerminalPane>(find.byType(TerminalPane)).state;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Row(children: [
+          SizedBox(width: 500, height: 300, child: TerminalPane(state: state, session: session, active: true)),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    out.clear();
+    await wheelUp(tester);
+    expect(out, isNotEmpty);
+    expect(out.every((s) => s.startsWith('\x1b[<64;')), isTrue);
+  });
+
+  testWidgets('wheel still reaches a full-screen app after the display scale changes', (tester) async {
+    final (session, out) = await pumpPane(tester);
+    session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h');
+    await tester.pumpAndSettle();
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
+    out.clear();
+    await wheelUp(tester);
+    expect(out, isNotEmpty);
+  });
+
+  testWidgets('each wheel event is sent once, and the scrollback works again on exit', (tester) async {
+    final (session, out) = await pumpPane(tester);
+    session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h');
+    await tester.pumpAndSettle();
+    final line = session.terminalKey.currentState!.renderTerminal.lineHeight;
+    final c = tester.getCenter(find.byType(TerminalView));
+    tester.binding.handlePointerEvent(PointerScrollEvent(position: c, scrollDelta: Offset(0, line * 3.5)));
+    await tester.pumpAndSettle();
+    expect(out.length, 3);
+    expect(out.every((s) => s.startsWith('\x1b[<65;')), isTrue);
+    out.clear();
+    session.terminal.write('\x1b[?1000l\x1b[?1049l');
+    await tester.pumpAndSettle();
+    final before = scrollback(tester).pixels;
+    await trackpadUp(tester);
+    final mid = scrollback(tester).pixels;
+    expect(mid, lessThan(before));
+    await wheelUp(tester);
+    expect(scrollback(tester).pixels, lessThan(mid));
+    expect(out, isEmpty);
+  });
 }

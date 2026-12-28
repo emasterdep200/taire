@@ -108,7 +108,7 @@ class _TerminalBodyState extends State<_TerminalBody> {
   TerminalController get _ctrl => widget.session.controller;
   Terminal get _term => widget.session.terminal;
 
-  final _trackpad = TrackpadWheel();
+  final _wheel = WheelSteps();
 
   /// Where the toolbar sits (local to this widget), or null when hidden.
   Offset? _menuAt;
@@ -149,19 +149,29 @@ class _TerminalBodyState extends State<_TerminalBody> {
 
   void _panZoomStart(PointerPanZoomStartEvent e) {
     widget.session.pointerGlobal = e.position;
-    _trackpad.start();
+    _wheel.start();
   }
 
-  void _panZoomUpdate(PointerPanZoomUpdateEvent e) {
-    // Outside the alternate screen xterm's own Scrollable moves the scrollback.
+  void _panZoomUpdate(PointerPanZoomUpdateEvent e) =>
+      _sendWheel(e.position, (lineHeight) => _wheel.update(e.pan.dy, lineHeight));
+
+  void _pointerSignal(PointerSignalEvent e) {
+    widget.session.pointerGlobal = e.position;
+    if (e is! PointerScrollEvent) return;
+    _sendWheel(e.position, (lineHeight) => _wheel.addWheel(e.scrollDelta.dy, lineHeight));
+  }
+
+  /// Sends wheel steps to a full-screen app. Outside the alternate screen
+  /// xterm's own Scrollable moves the scrollback.
+  void _sendWheel(Offset global, int Function(double lineHeight) stepsFor) {
     final view = widget.session.terminalKey.currentState;
     if (!_term.isUsingAltBuffer || view == null || !view.mounted) return;
     final render = view.renderTerminal;
-    final steps = _trackpad.update(e.pan.dy, render.lineHeight);
+    final steps = stepsFor(render.lineHeight);
     if (steps == 0) return;
-    final at = render.getCellOffset(render.globalToLocal(e.position));
+    final at = render.getCellOffset(render.globalToLocal(global));
     for (var i = 0; i < steps.abs(); i++) {
-      TrackpadWheel.send(_term, up: steps > 0, at: at);
+      WheelSteps.send(_term, up: steps > 0, at: at);
     }
   }
 
@@ -238,25 +248,28 @@ class _TerminalBodyState extends State<_TerminalBody> {
               onPointerUp: _pointerUp,
               onPointerHover: (e) => session.pointerGlobal = e.position,
               onPointerMove: (e) => session.pointerGlobal = e.position,
-              onPointerSignal: (e) => session.pointerGlobal = e.position,
+              onPointerSignal: _pointerSignal,
               onPointerPanZoomStart: _panZoomStart,
               onPointerPanZoomUpdate: _panZoomUpdate,
-              child: TerminalView(
-                session.terminal,
-                key: session.terminalKey,
-                controller: session.controller,
-                focusNode: session.focusNode,
-                textStyle: _termStyle,
-                theme: Theme.of(context).extension<TerminalColors>()?.theme ??
-                    TerminalThemes.defaultTheme,
-                padding: const EdgeInsets.all(4),
-                shortcuts: terminalShortcuts,
-                // Go through the OS text input so dead keys (US International:
-                // ' then space → ', ' then a → á) and IMEs compose; raw key
-                // events alone carry no character for a dead key.
-                hardwareKeyboardOnly: false,
-                onKeyEvent: (_, e) => handleTerminalKey(widget.state, _term, e),
-                onSecondaryTapUp: (d, _) => _contextMenu(d),
+              child: ScrollConfiguration(
+                behavior: TerminalScrollBehavior(session.terminal),
+                child: TerminalView(
+                  session.terminal,
+                  key: session.terminalKey,
+                  controller: session.controller,
+                  focusNode: session.focusNode,
+                  textStyle: _termStyle,
+                  theme: Theme.of(context).extension<TerminalColors>()?.theme ??
+                      TerminalThemes.defaultTheme,
+                  padding: const EdgeInsets.all(4),
+                  shortcuts: terminalShortcuts,
+                  // Go through the OS text input so dead keys (US International:
+                  // ' then space → ', ' then a → á) and IMEs compose; raw key
+                  // events alone carry no character for a dead key.
+                  hardwareKeyboardOnly: false,
+                  onKeyEvent: (_, e) => handleTerminalKey(widget.state, _term, e),
+                  onSecondaryTapUp: (d, _) => _contextMenu(d),
+                ),
               ),
             ),
           ),
