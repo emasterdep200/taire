@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:xterm/xterm.dart' show Terminal;
 
 import 'models/layout.dart';
 import 'models/voice.dart';
@@ -140,6 +141,29 @@ KeyEventResult handleGlobalKey(AppState state, KeyEvent event) {
 
 DateTime? _lastEsc;
 
+bool _isEnter(LogicalKeyboardKey key) =>
+    key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+
+/// Alt/Ctrl (any mix, not Cmd) + Enter: the "insert a newline" chord.
+bool isNewlineChord(KeyEvent event) {
+  if (event is KeyUpEvent || !_isEnter(event.logicalKey)) return false;
+  final kb = HardwareKeyboard.instance;
+  return (kb.isAltPressed || kb.isControlPressed) && !kb.isMetaPressed;
+}
+
+/// Key handler for terminal panes: app shortcuts first, then Alt/Ctrl+Enter
+/// as Meta+Enter (ESC CR), which CLIs (Claude Code, zsh, …) read as "newline".
+/// xterm's keytab would otherwise send a plain CR, i.e. submit.
+KeyEventResult handleTerminalKey(AppState state, Terminal terminal, KeyEvent event) {
+  final global = handleGlobalKey(state, event);
+  if (global == KeyEventResult.handled) return global;
+  if (isNewlineChord(event)) {
+    terminal.onOutput?.call('\x1b\r');
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
 int? _digit(LogicalKeyboardKey key) {
   const keys = [
     LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3,
@@ -148,13 +172,4 @@ int? _digit(LogicalKeyboardKey key) {
   ];
   final i = keys.indexOf(key);
   return i < 0 ? null : i + 1;
-}
-
-/// Enter / numpad Enter with Alt alone (Option on macOS).
-bool isAltEnter(KeyEvent event) {
-  if (event is KeyUpEvent) return false;
-  final key = event.logicalKey;
-  if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) return false;
-  final kb = HardwareKeyboard.instance;
-  return kb.isAltPressed && !kb.isControlPressed && !kb.isShiftPressed && !kb.isMetaPressed;
 }

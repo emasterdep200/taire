@@ -155,7 +155,9 @@ Al soltar una selección (arrastrar o doble clic) aparece una barra con **Copiar
 **Leer en voz alta**; el clic derecho abre un menú con copiar, pegar, leer en voz alta
 y seleccionar todo.
 
-En el composer: `Enter` envía al panel activo, `Shift+Enter` inserta salto de línea.
+En el composer: `Enter` envía al panel activo, `Shift+Enter` (o `Alt/Ctrl+Enter`) inserta salto de línea.
+En la terminal, `Alt/Ctrl+Enter` envía Meta+Enter (`ESC CR`), que CLIs como Claude Code o zsh
+interpretan como salto de línea sin enviar.
 
 ## Arquitectura
 

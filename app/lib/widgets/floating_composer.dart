@@ -37,7 +37,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     final global = handleGlobalKey(state, e);
     if (global == KeyEventResult.handled) return global;
-    if (isAltEnter(e)) {
+    if (isNewlineChord(e)) {
       _insertNewline();
       return KeyEventResult.handled;
     }
@@ -68,7 +68,7 @@ class _FloatingComposerState extends State<FloatingComposer> {
     final v = _controller.value;
     final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: v.text.length);
     _controller.value = v.copyWith(
-      text: '${sel.textBefore(v.text)}\n${sel.textAfter(v.text)}',
+      text: v.text.replaceRange(sel.start, sel.end, '\n'),
       selection: TextSelection.collapsed(offset: sel.start + 1),
       composing: TextRange.empty,
     );
