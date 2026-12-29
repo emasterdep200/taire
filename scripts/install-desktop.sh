@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Adds Taire to the desktop's application menu (per user, no sudo).
 # Run `make release` first; `--uninstall` removes the launcher.
-# macOS: copies Taire.app into ~/Applications (Launchpad, Spotlight, Dock).
+# macOS: moves Taire.app into ~/Applications (Launchpad, Spotlight, Dock).
 set -euo pipefail
 
 if [[ "$(uname -s)" == Darwin ]]; then
@@ -19,7 +19,9 @@ if [[ "$(uname -s)" == Darwin ]]; then
   fi
   mkdir -p "$HOME/Applications"
   rm -rf "$DEST"
-  ditto "$SRC" "$DEST"
+  # Moved, not copied: a second Taire.app in the build folder would also show
+  # up in Spotlight and Launchpad.
+  mv "$SRC" "$DEST"
   echo "installed: $DEST (open it from Spotlight or Launchpad)"
   exit 0
 fi
