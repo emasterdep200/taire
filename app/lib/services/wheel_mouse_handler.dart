@@ -10,6 +10,12 @@ import 'package:xterm/xterm.dart';
 ///
 /// The package also computes the wheel position from *global* coordinates, so
 /// [pointerCell] supplies the cell under the pointer when the pane knows it.
+///
+/// A left click is reported whole, press and release together, once it is
+/// known to be a click. The package sent the press at once and nothing else if
+/// it became a drag (a text selection here) or a double click, so the app was
+/// left believing the button was still down.
+///
 /// Every other event goes to xterm's own [defaultMouseHandler].
 class WheelMouseHandler implements TerminalMouseHandler {
   WheelMouseHandler({this.pointerCell});
@@ -27,13 +33,29 @@ class WheelMouseHandler implements TerminalMouseHandler {
   @override
   String? call(TerminalMouseEvent event) {
     final code = _wheelCode(event.button);
-    if (code == null) return defaultMouseHandler(event);
+    if (code == null) return _button(event);
     // Wheels only ever report the press, and only when the app asked for it.
     if (event.buttonState != TerminalMouseButtonState.down) return null;
     if (!event.state.mouseMode.reportScroll) return null;
 
     final pos = pointerCell?.call() ?? event.position;
     return encode(code, pos.x + 1, pos.y + 1, event.state.mouseReportMode);
+  }
+
+  static String? _button(TerminalMouseEvent event) {
+    // reportScroll: the modes that report releases too, not only presses.
+    if (event.button != TerminalMouseButton.left || !event.state.mouseMode.reportScroll) {
+      return defaultMouseHandler(event);
+    }
+    if (event.buttonState == TerminalMouseButtonState.down) return null;
+    final press = defaultMouseHandler(TerminalMouseEvent(
+      button: event.button,
+      buttonState: TerminalMouseButtonState.down,
+      position: event.position,
+      state: event.state,
+      platform: event.platform,
+    ));
+    return '${press ?? ''}${defaultMouseHandler(event) ?? ''}';
   }
 
   /// Encodes a press of [code] at 1-based column [x], row [y].

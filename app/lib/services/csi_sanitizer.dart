@@ -219,4 +219,18 @@ void writeToTerminal(Terminal terminal, String clean) {
   } else if (last < clean.length) {
     terminal.write(clean.substring(last));
   }
+  _reattachLines(terminal.buffer);
+}
+
+/// Scrolling inside the screen (full-screen apps, scroll regions, deleted
+/// lines) makes xterm 4.0.0 mark the lines it moved as no longer in the
+/// buffer, although they are. Selections on them were void, so in Claude Code
+/// nothing but the last row could be selected. Storing each one again in its
+/// own place fixes the mark, and a selection made earlier moves with its text.
+void _reattachLines(Buffer buffer) {
+  final lines = buffer.lines;
+  for (var i = buffer.scrollBack; i < lines.length; i++) {
+    final line = lines[i];
+    if (!line.attached) lines[i] = line;
+  }
 }

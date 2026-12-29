@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:terminal_ex/models/layout.dart';
+import 'package:terminal_ex/services/csi_sanitizer.dart';
 import 'package:terminal_ex/state/app_state.dart';
 import 'package:terminal_ex/widgets/terminal_pane.dart';
 import 'package:xterm/xterm.dart';
@@ -145,5 +147,53 @@ void main() {
     await wheelUp(tester);
     expect(scrollback(tester).pixels, lessThan(mid));
     expect(out, isEmpty);
+  });
+
+  group('selecting in a full-screen app that tracks the mouse', () {
+    Future<(PaneSession, List<String>, Offset Function(int, int))> pumpApp(WidgetTester tester) async {
+      final (session, out) = await pumpPane(tester);
+      final pane = tester.widget<TerminalPane>(find.byType(TerminalPane));
+      pane.state.workspaces.add(Workspace(id: 1, name: 'w')); // clicks focus the pane
+      final t = session.terminal;
+      writeToTerminal(t, '\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h');
+      for (var i = 1; i <= t.viewHeight; i++) {
+        writeToTerminal(t, '\x1b[$i;1Hrow number $i');
+      }
+      writeToTerminal(t, '\x1b[${t.viewHeight};1H\n'); // scrolls one line
+      await tester.pumpAndSettle();
+      final render = session.terminalKey.currentState!.renderTerminal;
+      return (session, out, (int x, int y) =>
+          render.localToGlobal(render.getOffset(CellOffset(x, y)) + const Offset(3, 6)));
+    }
+
+    String? selected(PaneSession s) {
+      final sel = s.controller.selection;
+      return sel == null ? null : s.terminal.buffer.getText(sel).trim();
+    }
+
+    testWidgets('works after it scrolls, and follows the text', (tester) async {
+      final (session, out, at) = await pumpApp(tester);
+      final g = await tester.startGesture(at(0, 4), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 200)); // a slow press
+      for (var x = 1; x <= 11; x++) {
+        await g.moveTo(at(x, 4));
+      }
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(selected(session), 'row number 6');
+      expect(find.byIcon(Icons.copy), findsOneWidget);
+      expect(out, isEmpty, reason: 'no press without its release');
+
+      writeToTerminal(session.terminal, '\x1b[${session.terminal.viewHeight};1H\n');
+      await tester.pumpAndSettle();
+      expect(selected(session), 'row number 6');
+    });
+
+    testWidgets('a click still reaches the app, press and release', (tester) async {
+      final (_, out, at) = await pumpApp(tester);
+      await tester.tapAt(at(2, 4), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(out.join(), '\x1b[<0;3;5M\x1b[<0;3;5m');
+    });
   });
 }
